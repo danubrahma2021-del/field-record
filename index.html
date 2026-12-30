@@ -1,0 +1,1948 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5d34">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="author" content="Manu Brahma">
+<meta name="copyright" content="© 2026 Manu Brahma. All rights reserved.">
+<meta name="description" content="Field Record – DG, energy reading and diesel request management. Crafted by Manu Brahma.">
+<title>Field Record</title>
+<style>
+:root{--pp:#6b4fc8;--pl:#efebfc;--tt:#0e7c7b;--tl:#e1f3f2;--g:#0b5d34;--g1:#14804a;--gl:#e8f6ee;--gb:#cbe8d6;--o:#ee7a16;--ol:#fff2e5;--b:#1f6fd1;--bl:#e9f2fd;--r:#d4291f;--rl:#fdecea;--y:#a86200;--yl:#fff6dc;--t:#18221d;--m:#68756e;--line:#e2e8e4;--bg:#eef3f0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;background:var(--bg);color:var(--t);font-size:15px}
+#app{max-width:560px;margin:0 auto;min-height:100vh;background:#fff;padding-bottom:calc(78px + env(safe-area-inset-bottom));position:relative}
+button{font:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+.hd{position:sticky;top:0;z-index:20;background:var(--g);color:#fff;display:flex;align-items:center;gap:6px;padding:10px 10px;padding-top:calc(10px + env(safe-area-inset-top));min-height:58px}
+.hd h1{font-size:18px;margin:0;flex:1;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ib{background:none;border:0;color:inherit;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none}
+.ib:active{background:rgba(255,255,255,.15)}
+.ib svg{width:24px;height:24px}
+.chip{font-size:11px;font-weight:600;padding:5px 9px;border-radius:12px;background:rgba(255,255,255,.16);display:flex;align-items:center;gap:5px;white-space:nowrap}
+.dot{width:8px;height:8px;border-radius:50%;background:#9be3b5}
+.dot.off{background:#ffb4a8}.dot.wait{background:#ffd479}
+.spin{width:12px;height:12px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.wrap{padding:14px}
+.hero{background:var(--g);color:#fff;text-align:center;padding:26px 16px 34px;padding-top:calc(26px + env(safe-area-inset-top));position:relative}
+.hero h1{margin:10px 0 2px;font-size:30px;letter-spacing:1px;font-weight:800}
+.hero p{margin:0;opacity:.8;font-size:13px}
+.hero .top{position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px}
+.menu{padding:0 14px;margin-top:-18px;display:grid;gap:12px;position:relative}
+.mcard{display:flex;align-items:center;gap:14px;border:0;border-radius:16px;padding:16px;text-align:left;width:100%;box-shadow:0 2px 10px rgba(0,0,0,.07)}
+.mcard .ic{width:58px;height:58px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none}
+.mcard .ic svg{width:32px;height:32px}
+.mcard b{display:block;font-size:18px;margin-bottom:3px}
+.mcard span{font-size:13px;color:var(--m)}
+.mcard .ar{margin-left:auto;width:22px;height:22px;flex:none}
+.m-g{background:var(--gl)}.m-g .ic{background:var(--g1)}.m-g b,.m-g .ar{color:var(--g)}
+.m-b{background:var(--bl)}.m-b .ic{background:var(--b)}.m-b b,.m-b .ar{color:var(--b)}
+.m-p{background:var(--pl)}.m-p .ic{background:var(--pp)}.m-p b,.m-p .ar{color:var(--pp)}.b-p{background:var(--pp);color:#fff}.tg-travel{background:var(--pl);color:var(--pp)}.tg-fuel{background:var(--ol);color:#b65400}
+.m-t{background:var(--tl)}.m-t .ic{background:var(--tt)}.m-t b,.m-t .ar{color:var(--tt)}
+.b-t{background:var(--tt);color:#fff}.acc-t .num{background:var(--tt)}.tg-stock{background:var(--tl);color:var(--tt)}
+.m-o{background:var(--ol)}.m-o .ic{background:var(--o)}.m-o b,.m-o .ar{color:#b65400}
+.qs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:14px}
+.qs div{background:var(--bg);border-radius:12px;padding:10px;text-align:center}
+.qs b{display:block;font-size:20px;color:var(--g)}.qs span{font-size:11px;color:var(--m)}
+.nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:560px;background:#fff;border-top:1px solid var(--line);display:flex;z-index:30;padding-bottom:env(safe-area-inset-bottom)}
+.nav a{flex:1;text-align:center;padding:8px 0 7px;color:var(--m);text-decoration:none;font-size:11px;font-weight:600}
+.nav a svg{width:23px;height:23px;display:block;margin:0 auto 2px}
+.nav a.on{color:var(--g)}
+.sec-t{font-size:15px;font-weight:700;margin:4px 0 10px}
+.slist{list-style:none;margin:0;padding:0}
+.slist li a{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.slist li a:active{background:var(--gl)}
+.num{width:28px;height:28px;border-radius:8px;background:var(--g1);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.acc-b .num{background:var(--b)}.acc-o .num{background:var(--o)}
+.slist .nm{flex:1}.slist .nm b{display:block;font-weight:600}.slist .nm small{color:var(--m);font-size:12px}
+.slist .ar{width:18px;height:18px;color:#9aa6a0}
+.info{background:var(--gl);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:12.5px;margin-bottom:14px}
+.info.b{background:var(--bl)}
+.info span{color:var(--m)}.info b{font-weight:700}
+.field{margin-bottom:14px}
+.lbl{display:flex;align-items:center;gap:6px;font-weight:700;font-size:14px;margin-bottom:6px}
+.badge{font-size:10px;font-weight:800;padding:2px 7px;border-radius:8px;letter-spacing:.3px}
+.bd-OCR{background:var(--bl);color:var(--b)}.bd-EST{background:var(--ol);color:#b65400}.bd-MANUAL{display:none}
+.row{display:flex;gap:8px;align-items:stretch}
+.inp{width:100%;min-width:0;border:1.5px solid #cfd8d3;border-radius:10px;padding:12px;font-size:20px;font-weight:600;background:#fff}
+.inp:focus{outline:none;border-color:var(--g1);box-shadow:0 0 0 3px var(--gb)}
+.inp.est{background:var(--ol);border-color:#f3b77d;font-style:italic}
+.inp.ocr{background:var(--bl);border-color:#9cc2f0}
+.inp.bad{border-color:var(--r);background:var(--rl)}
+.inp.sm{font-size:16px;padding:10px}
+.tbtn{flex:none;width:66px;border-radius:10px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:700}
+.tbtn svg{width:22px;height:22px}
+.t-cam{background:var(--bl);color:var(--b)}.t-est{background:var(--gl);color:var(--g1)}
+.hint{font-size:12px;color:var(--m);margin-top:4px}
+.err{font-size:12px;color:var(--r);margin-top:4px;font-weight:600}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.calc{background:var(--gl);border:1px solid var(--gb);border-radius:12px;padding:12px;margin:6px 0 14px}
+.calc .l{display:flex;justify-content:space-between;padding:4px 0;font-size:14px}
+.calc .l b{font-weight:700}
+.calc .tot{border-top:1px dashed #9fcdb1;margin-top:6px;padding-top:8px;font-size:16px}
+.calc .tot b{font-size:20px;color:var(--g)}
+.calc.neg{background:var(--rl);border-color:#f3b4ae}.calc.neg .tot b{color:var(--r)}
+.warn{background:var(--rl);color:var(--r);border-radius:10px;padding:10px 12px;font-size:13px;font-weight:600;margin-bottom:12px;display:flex;gap:8px}
+.note{background:var(--yl);color:var(--y);border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:12px}
+.btns{display:flex;gap:10px;margin-top:8px}
+.btn{flex:1;border:0;border-radius:12px;padding:14px;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px}
+.btn svg{width:20px;height:20px}
+.b-g{background:var(--g1);color:#fff}.b-gr{background:#eef1ef;color:var(--t)}.b-o{background:var(--o);color:#fff}.b-wa{background:#1fa855;color:#fff}.b-b{background:var(--b);color:#fff}.b-r{background:var(--rl);color:var(--r)}
+.btn:active{filter:brightness(.92)}
+.btn[disabled]{opacity:.5}
+.tabs{display:flex;gap:6px;margin-bottom:10px;overflow-x:auto}
+.tabs button{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 6px;font-weight:700;font-size:13.5px;color:var(--m);white-space:nowrap}
+.tabs button.on{background:var(--g1);border-color:var(--g1);color:#fff}
+.tabs button .tk{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2fb36b;margin-left:4px;vertical-align:middle}
+.tabs button.on .tk{background:#fff}
+.optbl{width:100%;border-collapse:collapse;font-size:13px}
+.optbl th{background:var(--gl);padding:8px 4px;font-size:12px;text-align:left}
+.optbl td{padding:5px 3px;border-bottom:1px solid var(--line);vertical-align:middle}
+.optbl td:first-child{font-weight:700;width:38px;padding-left:6px}
+.optbl .inp{font-size:16px;padding:9px 8px}
+.optbl .mini{display:flex;gap:4px}
+.mb{width:36px;height:40px;border:0;border-radius:8px;display:grid;place-items:center}
+.mb svg{width:18px;height:18px}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.cbox{border-radius:12px;padding:10px;font-size:13px}
+.cbox h4{margin:0 0 2px;font-size:12px}
+.cbox .d{font-weight:800;font-size:15px;margin-bottom:6px}
+.cbox.c{background:var(--gl);border:1px solid var(--gb)}.cbox.c h4{color:var(--g1)}
+.cbox.p{background:var(--bl);border:1px solid #c6dbf6}.cbox.p h4{color:var(--b)}
+.kv{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0}
+.kv span{color:var(--m);font-size:12px;white-space:nowrap}
+.kv input{width:84px;text-align:right;border:1px solid transparent;border-radius:6px;padding:4px 5px;font-weight:700;background:rgba(255,255,255,.7);font-size:14px}
+.kv input:focus{outline:none;border-color:var(--g1);background:#fff}
+.kv input.miss{border-color:var(--r);background:var(--rl)}
+.kv input.est{color:#b65400;font-style:italic}
+.sum{background:#fff4f0;border:1px solid #f6cfc2;border-radius:12px;padding:12px;margin-bottom:12px}
+.sum h4{margin:0 0 6px;font-size:14px}
+.sum .l{display:flex;justify-content:space-between;padding:3px 0;font-size:13.5px}
+.sum .l b{font-weight:700}
+.sum .req{border-top:1px dashed #eab7a6;margin-top:6px;padding-top:8px;font-size:15px;font-weight:800}
+.sum .req b{color:var(--r);font-size:20px}
+textarea.msg{width:100%;min-height:440px;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:14.5px;line-height:1.5;font-family:inherit;resize:vertical;background:#fafcfb}
+textarea.msg[readonly]{background:#f6f9f7}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}
+.tile{border-radius:14px;padding:12px;display:flex;gap:10px;align-items:center}
+.tile .ti{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;color:#fff;flex:none}
+.tile .ti svg{width:22px;height:22px}
+.tile span{font-size:11.5px;color:var(--m);display:block}.tile b{font-size:19px}
+.tbl{width:100%;border-collapse:collapse;font-size:12.5px}
+.tbl th{text-align:left;background:var(--gl);padding:7px 6px;font-size:11.5px;white-space:nowrap}
+.tbl td{padding:7px 6px;border-bottom:1px solid var(--line)}
+.tbl td.r,.tbl th.r{text-align:right}
+.low{color:var(--r);font-weight:700}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:14px}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.sel{width:100%;border:1.5px solid #cfd8d3;border-radius:10px;padding:10px;background:#fff;font-size:14px}
+.rec{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px;display:flex;gap:10px;align-items:center;background:#fff;width:100%;text-align:left}
+.rec .tg{font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px;flex:none}
+.tg-diesel{background:var(--gl);color:var(--g1)}.tg-energy{background:var(--bl);color:var(--b)}.tg-request{background:var(--ol);color:#b65400}
+.rec .mid{flex:1;min-width:0}.rec .mid b{display:block;font-size:14px}.rec .mid small{color:var(--m);font-size:12px}
+.rec .rt{text-align:right;font-size:13px;font-weight:700}
+.empty{text-align:center;color:var(--m);padding:30px 10px;font-size:14px}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.card h3{margin:0 0 10px;font-size:15px}
+.setf{margin-bottom:10px}.setf label{display:block;font-size:12.5px;font-weight:700;color:var(--m);margin-bottom:4px}
+.setf .sel{font-size:15px}
+#modal .bg{position:fixed;inset:0;background:rgba(10,20,15,.55);z-index:50;display:flex;align-items:flex-end;justify-content:center}
+#modal .sheet{background:#fff;width:100%;max-width:560px;border-radius:20px 20px 0 0;max-height:92vh;overflow:auto;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom));animation:up .2s ease}
+@keyframes up{from{transform:translateY(40px);opacity:.5}}
+.sheet h3{margin:0 0 12px;font-size:17px}
+.ocrimg{width:100%;max-height:260px;object-fit:contain;background:#111;border-radius:12px;display:block}
+.bigv{background:var(--gl);border-radius:14px;padding:16px;text-align:center;margin:12px 0}
+.bigv b{font-size:34px;color:var(--g)}
+.bigv.o{background:var(--ol)}.bigv.o b{color:#b65400}
+.opts{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.opts button{border:1.5px solid var(--line);background:#fff;border-radius:18px;padding:6px 12px;font-weight:700}
+.opts button.on{background:var(--b);border-color:var(--b);color:#fff}
+#toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:60;pointer-events:none}
+#toast div{background:#1d2b24;color:#fff;padding:10px 16px;border-radius:22px;font-size:14px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.25);animation:up .2s ease;max-width:90vw;text-align:center}
+.okbig{text-align:center;padding:10px 0}
+.okbig .c{width:70px;height:70px;border-radius:50%;background:var(--g1);color:#fff;display:grid;place-items:center;margin:0 auto 8px}
+.okbig .c svg{width:40px;height:40px}
+.okbig b{color:var(--g1);font-size:19px}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13.5px;margin:10px 0}
+.dl span{color:var(--m)}.dl b{text-align:right}
+.loader{display:flex;align-items:center;gap:10px;justify-content:center;padding:20px;color:var(--m)}
+.loader .spin{border-color:var(--gb);border-top-color:var(--g1);width:22px;height:22px}
+.mt{margin-top:12px}
+.sumsec{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;overflow:hidden}
+.sumsec .sh{font-weight:800;font-size:13.5px;padding:8px 10px}
+.sumsec .tbl td small{color:var(--m);font-size:10.5px}
+.sumsec tr.hl td{background:#fafcfb;font-size:13.5px}
+.sec-c .sh{background:var(--gl);color:var(--g)}.sec-p .sh{background:var(--ol);color:#9a4a00}.sec-s .sh{background:var(--tl);color:var(--tt)}
+.txg{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;font-size:13px}
+.txg span{display:block;color:var(--m);font-size:11px}.txg b{font-size:14.5px}.txg small{display:block;color:var(--m);font-size:11px}
+.txc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:#fff;cursor:pointer}
+.txc:active{background:#f6faf8}
+.txh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.txh small{color:var(--m)}.txh .tg{font-size:10px;padding:2px 7px;border-radius:6px;font-weight:800}
+.txt{width:100%;border-collapse:collapse;font-size:13px}
+.txt th{font-size:11px;color:var(--m);font-weight:600;padding:2px 0}
+.txt td{padding:3px 0;border-bottom:1px dashed #edf1ef}
+.txt td.r,.txt th.r{text-align:right}.txt td:nth-child(2){padding-right:10px}
+.txt tr.cl td{border-top:1.5px solid var(--line);font-weight:700;border-bottom:0;padding-top:5px}
+.txt tr.df td{border-bottom:0}.txt tr.df small{color:var(--m);font-size:10.5px}
+.foot{text-align:center;padding:22px 18px 10px;color:var(--m);font-size:12px;line-height:1.6}
+.foot .by{font-size:13px;color:var(--t)}.foot .by b{color:var(--g)}
+.foot .hrt{color:#e5484d}
+.foot small{display:block;font-size:10.5px;opacity:.85;margin-top:4px}
+.applogo{width:84px;height:84px;border-radius:22px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:block;margin:0 auto}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+<input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<script>
+'use strict';
+/* ================= CONFIG ================= */
+const DEFAULT_SITES=["Palliyadi","Kanchirankode","Azhagiyapandipuram","Kattuvilai","Marthandam relocation","North street","Kuzhiturai 2","Uttirancode","Pulierangi","Veerapuli Kulasekharam","Pechiparai","Thirparappu 5","Kulasekharam","Kalkulam","Jtel internet"];
+const DEFAULT_OPS=["Airtel","Vodafone","BSNL","Jio"];
+const OPS=DEFAULT_OPS.slice(); /* editable list, loaded from settings */
+const CHS=[1,2,3,4];
+const CDN={
+  xlsx:"https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js",
+  tess:"https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"
+};
+
+/* ================= ICONS ================= */
+const I={
+back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>',
+chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
+fuel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 22V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v17M2 22h14M6 7h6v4H6zM15 10h2a2 2 0 0 1 2 2v5a1.5 1.5 0 0 0 3 0V8l-3-3"/></svg>',
+meter:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><rect x="7" y="5" width="10" height="5" rx="1"/><path d="M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>',
+wa:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-.9-.3-.1-.5-.1-.7.1-.2.3-.8.9-.9 1.1-.2.2-.3.2-.6.1-.3-.1-1.2-.5-2.3-1.4-.9-.8-1.4-1.7-1.6-2-.2-.3 0-.5.1-.6l.4-.5c.1-.2.2-.3.3-.5.1-.2 0-.4 0-.5l-.9-2.2c-.2-.6-.5-.5-.7-.5h-.6c-.2 0-.5.1-.8.4-.3.3-1 1-1 2.5s1.1 2.9 1.2 3.1c.1.2 2.1 3.2 5.1 4.5.7.3 1.3.5 1.7.6.7.2 1.4.2 1.9.1.6-.1 1.7-.7 1.9-1.4.2-.7.2-1.2.2-1.4-.1-.1-.3-.2-.6-.3zM12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.3c-1.5 0-3-.4-4.3-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.3 8.3 0 1 1 12 20.3z"/></svg>',
+cam:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/></svg>',
+est:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 16l4-5 4 3 6-8"/><path d="M15 6h4v4"/></svg>',
+save:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>',
+clear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+home:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 12h3v8h5v-6h4v6h5v-8h3z"/></svg>',
+dash:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z"/></svg>',
+hist:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>',
+set:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5-2.2-1.6zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>',
+sync:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 1-15 6.7L3 16M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/></svg>',
+ok:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+copy:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+xls:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13l4 5M12 13l-4 5"/></svg>',
+site:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',
+bolt:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 3 14h8l-1 8 10-12h-8z"/></svg>',
+clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+alert:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>',
+barrel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="7" ry="2.5"/><path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5"/><path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/></svg>',
+swap:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>',
+scooter:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.5" cy="17.5" r="2.5"/><circle cx="18.5" cy="17.5" r="2.5"/><path d="M8 17.5h7.5l2-6.5h-4M15 5h2l1.5 6M8 17.5 6.5 11H11l2 3"/></svg>',
+upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>',
+logo:'<svg viewBox="0 0 64 64" width="64" height="64" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><rect x="14" y="10" width="36" height="46" rx="5"/><path d="M24 10V6h16v4"/><path d="M22 26h20M22 34h20M22 42h12"/><path d="M44 40c4 0 6 3 6 6s-3 6-6 6"/></svg>'
+};
+
+/* ================= HELPERS ================= */
+const $=s=>document.querySelector(s);
+const $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const YEAR=Math.max(2026,new Date().getFullYear());
+function footer(full){return `<div class="foot"><div class="by">Crafted with <span class="hrt">♥</span> by <b>Manu Brahma</b></div>© ${YEAR} Manu Brahma. All rights reserved.${full?`<small>This application, its design and source code are the intellectual property of Manu Brahma. Unauthorised copying, redistribution, resale or modification, in whole or in part, is strictly prohibited.</small>`:''}</div>`}
+const pad=n=>String(n).padStart(2,'0');
+function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`}
+const dayOf=dt=>(dt||'').slice(0,10);
+function fmtD(dt){if(!dt)return '—';const [y,m,d]=dt.slice(0,10).split('-');return `${d}/${m}/${y}`}
+function fmtDT(dt){if(!dt)return '—';return fmtD(dt)+(dt.length>10?' '+dt.slice(11,16):'')}
+function addDays(day,n){const d=new Date(day+'T00:00');d.setDate(d.getDate()+n);return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`}
+const daysBetween=(a,b)=>(new Date(b)-new Date(a))/864e5;
+const isNum=v=>v!==''&&v!=null&&!isNaN(+v);
+const r2=v=>Math.round(v*100)/100;
+function fmtN(v,dec=2){if(!isNum(v))return '—';return (+v).toLocaleString('en-IN',{maximumFractionDigits:dec})}
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function loadScript(src){return new Promise((res,rej)=>{if(document.querySelector(`script[src="${src}"]`)&&loadScript.done[src])return res();const s=document.createElement('script');s.src=src;s.onload=()=>{loadScript.done[src]=1;res()};s.onerror=()=>rej(new Error('Could not load '+src+' (check internet)'));document.head.appendChild(s)})}
+loadScript.done={};
+function toast(msg,ms=2200){const t=$('#toast');t.innerHTML=`<div>${esc(msg)}</div>`;clearTimeout(toast.t);toast.t=setTimeout(()=>t.innerHTML='',ms)}
+function modal(html){$('#modal').innerHTML=`<div class="bg"><div class="sheet">${html}</div></div>`;$('#modal .bg').onclick=e=>{if(e.target.classList.contains('bg'))closeModal()}}
+function closeModal(){$('#modal').innerHTML=''}
+
+/* ================= STORED SETTINGS ================= */
+// Give this installation its own data even when other Pages apps share the same origin.
+const localBase='field-record-local'+new URL('./',location.href).pathname;
+const keyFor=name=>localBase+':'+name;
+const S=Object.assign({
+  user:'',phone:'',waNumber:'',openingDefault:60,rate:3.5,lowFuel:30,
+  sites:DEFAULT_SITES.map((n,i)=>({id:'s'+(i+1),name:n})),
+},JSON.parse(localStorage.getItem(keyFor('settings'))||'{}'));
+// add any new default sites missing from stored list (upgrade path)
+if(!S.sitesAt)DEFAULT_SITES.forEach((n,i)=>{const id='s'+(i+1);if(!S.sites.find(s=>s.id===id))S.sites.push({id,name:n})});
+if(Array.isArray(S.operators)&&S.operators.length)OPS.splice(0,OPS.length,...S.operators);
+if(!isNum(S.dieselPrice)||S.dieselPrice===101.8)S.dieselPrice=100.80;
+if(!Array.isArray(S.priceHistory))S.priceHistory=[{price:100.80,from:'2026-01-01',user:''}];
+S.priceHistory.forEach(p=>{if(p.from==='2026-01-01'&&!p.user&&+p.price===101.8)p.price=100.80});
+if(!Array.isArray(S.petrolHistory))S.petrolHistory=[{price:108.68,from:'2026-01-01',user:''}];
+function saveS(){localStorage.setItem(keyFor('settings'),JSON.stringify(S))}
+saveS();
+const siteById=id=>S.sites.find(s=>s.id===id);
+const activeSites=()=>S.sites.filter(s=>!s.hidden);
+/* per-site settings, falling back to the global defaults */
+function siteCfg(sid){const s=siteById(sid)||{};const n=(v,d)=>isNum(v)?+v:d;
+  return {rate:n(s.rate,S.rate),opening:n(s.opening,S.openingDefault),tank:n(s.tank,0),low:n(s.low,S.lowFuel),
+    method:s.method||'consumption',ops:Array.isArray(s.ops)&&s.ops.length?OPS.filter(o=>s.ops.includes(o)):OPS.slice(),wa:s.wa||S.waNumber||''}}
+/* Keep site settings with records in the local backup. */
+function applySiteConfig(rec){
+  if(!rec||rec.type!=='config'||!Array.isArray(rec.data&&rec.data.sites))return false;
+  if((S.sitesAt||0)>=(rec.updatedAt||0))return false;
+  S.sites=rec.data.sites;S.sitesAt=rec.updatedAt||Date.now();
+  if(Array.isArray(rec.data.operators)&&rec.data.operators.length){S.operators=rec.data.operators;OPS.splice(0,OPS.length,...rec.data.operators)}
+  if(isNum(rec.data.dieselPrice))S.dieselPrice=+rec.data.dieselPrice;
+  if(Array.isArray(rec.data.petrolHistory)){const autos=(S.petrolHistory||[]).filter(p=>p.auto&&!rec.data.petrolHistory.some(x=>x.from===p.from));S.petrolHistory=rec.data.petrolHistory.concat(autos)}
+  if(rec.data.travel)S.travel=rec.data.travel;
+  if(typeof rec.data.stockAutoFill==='boolean')S.stockAutoFill=rec.data.stockAutoFill;
+  if(Array.isArray(rec.data.priceHistory)){const autos=(S.priceHistory||[]).filter(p=>p.auto&&!rec.data.priceHistory.some(x=>x.from===p.from));S.priceHistory=rec.data.priceHistory.concat(autos)}
+  saveS();return true;
+}
+/* before adding a new operator for one site, pin the current list on sites that use "all operators" */
+function freezeSiteOps(){S.sites.forEach(st=>{if(!Array.isArray(st.ops)||!st.ops.length)st.ops=OPS.slice()})}
+const cleanName=t=>String(t||'').trim().replace(/[.#$\[\]\/<>"'`\\]/g,'').slice(0,30);
+async function saveSiteConfig(){
+  const rec={id:'config-sites',type:'config',site:'',siteName:'',dt:nowLocal(),user:S.user,createdAt:Date.now(),deleted:false,data:{sites:JSON.parse(JSON.stringify(S.sites)),operators:OPS.slice(),petrolHistory:S.petrolHistory,travel:S.travel||null,stockAutoFill:!!S.stockAutoFill,dieselPrice:S.dieselPrice,priceHistory:S.priceHistory},src:{}};
+  await putRec(rec);S.sitesAt=rec.updatedAt;saveS();
+}
+const siteName=id=>(siteById(id)||{}).name||id;
+
+/* ================= LOCAL DB (IndexedDB) ================= */
+const DB={db:null,
+open(){return new Promise((res,rej)=>{const r=indexedDB.open(localBase,1);r.onupgradeneeded=()=>r.result.createObjectStore('records',{keyPath:'id'});r.onsuccess=()=>{this.db=r.result;res()};r.onerror=()=>rej(r.error)})},
+all(){return new Promise(res=>{const q=this.db.transaction('records').objectStore('records').getAll();q.onsuccess=()=>res(q.result||[])})},
+put(rec){return new Promise((res,rej)=>{const t=this.db.transaction('records','readwrite');t.objectStore('records').put(rec);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})},
+del(ids){return new Promise((res,rej)=>{const t=this.db.transaction('records','readwrite');const st=t.objectStore('records');ids.forEach(id=>st.delete(id));t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})}
+};
+let RECS=[];
+const live=()=>RECS.filter(r=>!r.deleted&&r.type!=='config');
+async function putRec(rec){
+  rec.updatedAt=Date.now();
+  await DB.put(rec);
+  const i=RECS.findIndex(r=>r.id===rec.id);
+  if(i>=0)RECS[i]=rec;else RECS.push(rec);
+}
+
+/* ================= DATA QUERIES ================= */
+function recsOf(sid,type){return live().filter(r=>r.site===sid&&(!type||r.type===type)).sort((a,b)=>a.dt<b.dt?-1:a.dt>b.dt?1:0)}
+function fval(r,f){
+  if(f==='fuel')return r.type==='diesel'&&isNum(r.data.closing)?+r.data.closing:undefined;
+  const v=r.data[f];return isNum(v)?+v:undefined;
+}
+/* history of a field across diesel+energy records of a site */
+function fieldHist(sid,f,{actualOnly=false}={}){
+  const out=[];
+  recsOf(sid).forEach(r=>{if(r.type!=='diesel'&&r.type!=='energy')return;const v=fval(r,f);if(v===undefined)return;const src=f==='fuel'?'CALC':(r.src||{})[f]||'MANUAL';if(actualOnly&&src==='EST')return;out.push({dt:r.dt,day:dayOf(r.dt),v,src,type:r.type})});
+  return out;
+}
+function lastBefore(hist,day,inclusive){for(let i=hist.length-1;i>=0;i--){if(inclusive?hist[i].day<=day:hist[i].day<day)return hist[i]}return null}
+function lastRecBefore(sid,type,day){const a=recsOf(sid,type).filter(r=>dayOf(r.dt)<day);return a[a.length-1]||null}
+function sameDayRec(sid,type,day){return recsOf(sid,type).find(r=>dayOf(r.dt)===day)}
+
+/* estimate a cumulative meter value at time dt from history */
+/* Estimate a meter reading (kWh, kVAh, DG/PIU hours) for date-time dt.
+   - starts from the latest reading before dt (actual or estimated, whichever is newest)
+   - if an actual reading exists AFTER dt, the value is interpolated between the two
+   - otherwise daily average = (last − reference) ÷ days, where the reference is an earlier
+     ACTUAL reading about a month back (7–180 days, nearest to 30), not higher than the last one
+   - readings that go backwards (typing mistake / meter reset) are ignored, and the
+     result is never lower than the last reading */
+function estimateField(sid,f,dt){
+  const all=fieldHist(sid,f);
+  const before=all.filter(x=>x.dt<dt);
+  if(!before.length)return null;
+  const notes=[];const last=before[before.length-1];
+  const gap=(a,b)=>daysBetween(a.dt,b.dt);
+  const rnd=v=>(f==='kwh'||f==='kvah')?Math.round(v):Math.round(v*10)/10;
+  if(last.src==='EST')notes.push(`The last reading (${fmtN(last.v)} on ${fmtD(last.dt)}) was itself an estimate.`);
+  const higher=before.filter(x=>x!==last&&x.v>last.v);
+  if(higher.length)notes.push(`${higher.length} earlier reading(s) are higher than the last reading (typing mistake or meter reset?) — they were not used. Highest: ${fmtN(Math.max(...higher.map(x=>x.v)))} on ${fmtD(higher.reduce((m,x)=>x.v>m.v?x:m).dt)}.`);
+  // 1) a real reading exists after the chosen date → interpolate
+  const next=all.find(x=>x.dt>dt&&x.src!=='EST'&&x.v>=last.v&&gap(last,x)>0);
+  if(next){
+    const rate=(next.v-last.v)/gap(last,next),el=Math.max(0,daysBetween(last.dt,dt));
+    return {method:'between',last,next,rate,elapsed:el,est:rnd(Math.min(next.v,Math.max(last.v,last.v+rate*el))),notes};
+  }
+  // 2) daily average from a reading about a month earlier
+  const ok=x=>x!==last&&x.v<=last.v;
+  let cands=before.filter(x=>ok(x)&&x.src!=='EST'&&gap(x,last)>=7&&gap(x,last)<=180);
+  if(!cands.length)cands=before.filter(x=>ok(x)&&gap(x,last)>=7&&gap(x,last)<=180);
+  if(!cands.length)cands=before.filter(x=>ok(x)&&gap(x,last)>=1);
+  const ref=cands.sort((a,b)=>Math.abs(gap(a,last)-30)-Math.abs(gap(b,last)-30))[0]||null;
+  const rate=ref?Math.max(0,(last.v-ref.v)/gap(ref,last)):0;
+  if(!ref)notes.push('Only one usable reading, so there is no daily average yet — the estimate equals the last reading. Save one more actual reading to improve it.');
+  else if(ref.src==='EST')notes.push('The daily average uses an estimated reading because no actual reading was found 7–180 days earlier.');
+  const el=Math.max(0,daysBetween(last.dt,dt));
+  return {method:'average',last,ref,rate,elapsed:el,est:rnd(Math.max(last.v,last.v+rate*el)),notes};
+}
+function opHist(sid,op,ch,f){
+  const out=[];recsOf(sid,'energy').forEach(r=>{const c=r.data.ops?.[op]?.[ch];if(!c||!isNum(c[f]))return;const src=(r.src||{})[`${op}.${ch}.${f}`]||'MANUAL';if(src==='EST')return;out.push({dt:r.dt,v:+c[f]})});return out;
+}
+
+/* ================= LAYOUT ================= */
+function header(title,back){
+  return `<div class="hd">${back?`<button class="ib" onclick="goBack('${back}')">${I.back}</button>`:'<div style="width:6px"></div>'}<h1>${esc(title)}</h1><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="On this phone only. Open settings for backup"><span class="dot"></span>This phone</button></div>`;
+}
+function chipTap(){location.hash='#/settings'}
+function goBack(fallback){location.hash=fallback}
+function nav(active){
+  const it=[['#/','Home',I.home,'home'],['#/dash','Dashboard',I.dash,'dash'],['#/history','History',I.hist,'history'],['#/settings','Settings',I.set,'settings']];
+  return `<nav class="nav">${it.map(([h,l,ic,k])=>`<a href="${h}" class="${k===active?'on':''}">${ic}${l}</a>`).join('')}</nav>`;
+}
+function render(html,active){$('#app').innerHTML=html+nav(active);window.scrollTo(0,0)}
+
+/* ================= ROUTER ================= */
+function route(){
+  closeModal();
+  const p=(location.hash||'#/').slice(2).split('/');
+  const [a,b]=p;
+  if(!a)return Home();
+  if(a==='diesel')return b?DieselPage(b):SiteList('diesel');
+  if(a==='energy')return b?EnergyPage(b):SiteList('energy');
+  if(a==='request')return b?RequestPage(b):SiteList('request');
+  if(a==='msg')return MsgPage();
+  if(a==='stock')return b?StockSite(b):StockHome();
+  if(a==='stockreport')return StockReport();
+  if(a==='stocktx')return StockAllTx();
+  if(a==='travel')return TravelPage();
+  if(a==='dash')return Dashboard();
+  if(a==='history')return History();
+  if(a==='settings')return Settings();
+  Home();
+}
+window.addEventListener('hashchange',route);
+
+/* ================= HOME ================= */
+function Home(){
+  const today=dayOf(nowLocal());
+  const tD=live().filter(r=>r.type==='diesel'&&dayOf(r.dt)===today).length;
+  const tE=live().filter(r=>r.type==='energy'&&dayOf(r.dt)===today).length;
+  render(`
+  <div class="hero"><div class="top"><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="On this phone only. Open settings for backup"><span class="dot"></span>This phone</button></div>
+    <img class="applogo" src="icon-192.png" alt=""><h1>FIELD RECORD</h1><p>DG • Energy • Diesel Management</p></div>
+  <div class="menu">
+    <button class="mcard m-g" onclick="location.hash='#/diesel'"><div class="ic">${I.fuel}</div><div><b>Diesel Filling</b><span>Record diesel filling and DG hours</span></div><span class="ar">${I.chev}</span></button>
+    <button class="mcard m-b" onclick="location.hash='#/energy'"><div class="ic">${I.meter}</div><div><b>Energy Reading</b><span>EB meter and operator readings</span></div><span class="ar">${I.chev}</span></button>
+    <button class="mcard m-o" onclick="location.hash='#/request'"><div class="ic">${I.wa}</div><div><b>Make Diesel Request Message</b><span>Generate and share via WhatsApp</span></div><span class="ar">${I.chev}</span></button>
+    <button class="mcard m-t" onclick="location.hash='#/stock'"><div class="ic">${I.barrel}</div><div><b>Diesel Stock Management</b><span>Allocation, purchases, transfers &amp; reports</span></div><span class="ar">${I.chev}</span></button>
+    <button class="mcard m-p" onclick="location.hash='#/travel'"><div class="ic">${I.scooter}</div><div><b>Travel &amp; Fuel</b><span>Scooter km, petrol fill-ups &amp; mileage</span></div><span class="ar">${I.chev}</span></button>
+  </div>
+  <div class="qs"><div><b>${activeSites().length}</b><span>Sites</span></div><div><b>${tD}</b><span>Diesel today</span></div><div><b>${tE}</b><span>Energy today</span></div></div>
+  ${!S.user?`<div class="wrap" style="padding-top:0"><div class="note">Tip: set your name in <a href="#/settings">Settings</a> so records show who entered them.</div></div>`:''}
+  ${footer(false)}
+  `,'home');
+}
+
+/* ================= SITE LIST ================= */
+function SiteList(mode){
+  const t={diesel:'Diesel Filling',energy:'Energy Reading',request:'Make Diesel Request'}[mode];
+  const acc={diesel:'',energy:'acc-b',request:'acc-o'}[mode];
+  const items=activeSites().map((s,i)=>{
+    const type=mode==='request'?'diesel':mode;const rs=recsOf(s.id,type);const last=rs[rs.length-1];
+    let sub=last?`Last: ${fmtD(last.dt)}`:'No records yet';
+    if(last&&mode!=='energy'&&isNum(last.data.closing))sub+=` · Fuel ${fmtN(last.data.closing,1)} L`;
+    return `<li><a href="#/${mode}/${s.id}"><span class="num">${i+1}</span><span class="nm"><b>${esc(s.name)}</b><small>${sub}</small></span><span class="ar">${I.chev}</span></a></li>`}).join('');
+  render(header(t,'#/')+`<div class="wrap" style="padding-bottom:0"><div class="sec-t">Select Site</div></div><ul class="slist ${acc}">${items}</ul>`,'home');
+}
+
+/* ================= READING FIELD COMPONENT ================= */
+function rField(key,label,val,src,{cam=true,est=true,hint=''}={}){
+  return `<div class="field"><div class="lbl">${label} <span class="badge bd-${src||'MANUAL'}" id="bd-${key}">${src==='EST'?'ESTIMATE':src||''}</span></div>
+  <div class="row"><input class="inp ${src==='EST'?'est':src==='OCR'?'ocr':''}" id="f-${key}" data-k="${key}" type="number" inputmode="decimal" step="any" value="${isNum(val)?val:''}" placeholder="Enter reading">
+  ${cam?`<button class="tbtn t-cam" data-cam="${key}">${I.cam}Camera</button>`:''}
+  ${est?`<button class="tbtn t-est" data-est="${key}">${I.est}Estimate</button>`:''}</div>
+  <div class="hint" id="h-${key}">${hint}</div><div class="err" id="e-${key}"></div></div>`;
+}
+function setSrc(F,key,src){
+  F.src[key]=src;const el=$('#f-'+key),bd=$('#bd-'+key);
+  if(el){el.classList.toggle('est',src==='EST');el.classList.toggle('ocr',src==='OCR')}
+  if(bd){bd.className='badge bd-'+src;bd.textContent=src==='EST'?'ESTIMATE':src==='OCR'?'OCR':''}
+}
+
+/* ================= OCR ================= */
+let ocrWorker=null,ocrInit=null,ocrProg='';
+const TESS_CORE='https://cdn.jsdelivr.net/npm/tesseract.js-core@5.1.1/tesseract-core-lstm.wasm.js';
+function withTimeout(pr,ms,msg){return Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))])}
+function ocrLog(m){
+  if(m.status){const pct=m.progress?Math.round(m.progress*100):0;
+    const label={'loading tesseract core':'Downloading OCR engine','initializing tesseract':'Starting OCR','loading language traineddata':'Downloading digit data','initializing api':'Preparing','recognizing text':'Reading digits'}[m.status]||m.status;
+    ocrProg=`${label}${pct?` ${pct}%`:''}…`;const el=$('#ocrst');if(el)el.textContent=ocrProg;const bar=$('#ocrbar');if(bar)bar.style.width=(pct||5)+'%'}
+}
+function getWorker(){
+  if(ocrWorker)return Promise.resolve(ocrWorker);
+  if(ocrInit)return ocrInit;
+  ocrInit=(async()=>{
+    await loadScript(CDN.tess);
+    // LSTM-only engine (oem 1) + non-SIMD core: smaller download, works on all iPhones/Android
+    const w=await withTimeout(Tesseract.createWorker('eng',1,{corePath:TESS_CORE,logger:ocrLog}),120000,'OCR engine download timed out. Check internet and try again.');
+    await w.setParameters({tessedit_char_whitelist:'0123456789.',tessedit_pageseg_mode:'7'});
+    ocrWorker=w;return w;
+  })().catch(e=>{ocrInit=null;throw e});
+  return ocrInit;
+}
+/* warm up in background so the first scan is fast */
+function preloadOCR(){if(navigator.onLine&&!ocrWorker&&!ocrInit&&!localStorage.getItem(keyFor('noocr')))setTimeout(()=>getWorker().catch(()=>{}),1500)}
+function prepImage(file){
+  return new Promise((res,rej)=>{const img=new Image();img.onload=()=>{
+    const sc=Math.min(1,1100/Math.max(img.width,img.height));const w=Math.round(img.width*sc),h=Math.round(img.height*sc);
+    const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
+    const orig=c.toDataURL('image/jpeg',.85);
+    const d=x.getImageData(0,0,w,h),p=d.data;let sum=0;
+    for(let i=0;i<p.length;i+=4){const g=.299*p[i]+.587*p[i+1]+.114*p[i+2];p[i]=p[i+1]=p[i+2]=g;sum+=g}
+    const avg=sum/(p.length/4);const inv=avg<110;
+    for(let i=0;i<p.length;i+=4){let g=p[i];if(inv)g=255-g;g=g<(inv?255-avg:avg)*0.85?0:255;p[i]=p[i+1]=p[i+2]=g}
+    x.putImageData(d,0,0);res({orig,proc:c.toDataURL('image/png')});URL.revokeObjectURL(img.src)};
+    img.onerror=()=>rej(new Error('Could not open the photo. Try again.'));img.src=URL.createObjectURL(file)});
+}
+function pickNumber(text){
+  const m=(text||'').replace(/\s+/g,'').match(/\d+(\.\d+)?/g)||[];
+  return m.sort((a,b)=>b.replace('.','').length-a.replace('.','').length)[0]||'';
+}
+/* opens camera; cb(value,target) */
+function openOCR(title,cb,choices){
+  const inp=$('#camIn');inp.value='';
+  inp.onchange=async()=>{
+    const f=inp.files[0];if(!f)return;
+    let target=choices?choices[0]:null,done=false;
+    modal(`<h3>${esc(title)}</h3><div class="loader"><div class="spin"></div>Opening photo…</div>`);
+    let orig,proc;
+    try{({orig,proc}=await prepImage(f))}catch(e){return modal(`<h3>Camera</h3><div class="warn">${I.alert}${esc(e.message)}</div><button class="btn b-gr" onclick="closeModal()">Close</button>`)}
+    const result=(v,msg)=>{
+      if(done)return;done=true;
+      $('#ocrl')&&$('#ocrl').remove();
+      $('#ocrr').innerHTML=`<div class="lbl mt">Detected Reading</div>
+        <input class="inp" id="ocrv" type="number" inputmode="decimal" step="any" value="${esc(v)}" placeholder="Type the reading from the photo">
+        <div class="hint">${msg}</div>
+        ${choices?`<div class="lbl mt">Apply to</div><div class="opts">${choices.map((c,i)=>`<button data-ch="${c}" class="${c===target?'on':''}">${c}</button>`).join('')}</div>`:''}
+        <div class="btns"><button class="btn b-gr" id="ocrRe">${I.cam}Retake</button><button class="btn b-g" id="ocrUse">${I.ok}Use Reading</button></div>`;
+      $$('[data-ch]').forEach(b=>b.onclick=()=>{$$('[data-ch]').forEach(x=>x.classList.remove('on'));b.classList.add('on');target=b.dataset.ch});
+      $('#ocrRe').onclick=()=>{closeModal();openOCR(title,cb,choices)};
+      $('#ocrUse').onclick=()=>{const val=$('#ocrv').value;if(!isNum(val))return toast('Enter a valid number');closeModal();cb(val,target)};
+      if(!v)setTimeout(()=>$('#ocrv')&&$('#ocrv').focus(),100);
+    };
+    modal(`<h3>${esc(title)}</h3><img class="ocrimg" src="${orig}">
+      <div id="ocrl" style="margin-top:12px"><div style="display:flex;align-items:center;gap:10px;color:var(--m);font-size:14px"><div class="spin" style="border-color:var(--gb);border-top-color:var(--g1);width:18px;height:18px"></div><span id="ocrst">${ocrWorker?'Reading digits…':(ocrProg||'Downloading OCR engine (first time only)…')}</span></div>
+      <div style="height:6px;background:var(--gl);border-radius:4px;margin:10px 0;overflow:hidden"><div id="ocrbar" style="height:100%;width:5%;background:var(--g1);transition:width .3s"></div></div>
+      <button class="btn b-gr" id="ocrSkip" style="width:100%">Type it myself</button></div><div id="ocrr"></div>`);
+    $('#ocrSkip').onclick=()=>result('','Read the number from the photo above and type it.');
+    try{
+      const w=await getWorker();if(done)return;
+      const st=$('#ocrst');if(st)st.textContent='Reading digits…';
+      let r=await withTimeout(w.recognize(proc),40000,'Reading took too long.');let v=pickNumber(r.data.text);
+      if(!v&&!done){r=await withTimeout(w.recognize(orig),40000,'Reading took too long.');v=pickNumber(r.data.text)}
+      result(v,v?'Check the value against the photo and correct if needed.':'Could not read the digits clearly. Retake closer and straight, or type the value.');
+    }catch(e){result('',esc(e.message||String(e))+' You can type the value from the photo.')}
+  };
+  inp.click();
+}
+
+/* ================= SCREENSHOT UPLOAD ================= */
+const SHOT_RX={
+  kwh:/As\s*Per\s*EB\s*Meter\)\D{0,12}?(\d{3,7})/i,
+  kvah:/KVAH\W{0,4}As\s*Per\s*P[I1l]U[^)]*\)\D{0,12}?(\d{3,7})/i,
+  dg:/As\s*Per\s*HMR\)\D{0,12}?(\d{2,6})/i,
+  piu:/Hours\s*Reading\s*\(As\s*Per\s*P[I1l]U[^)]*\)\D{0,12}?(\d{2,6})/i,
+  fuel:/Tank\s*Balance\s*\(in\s*Lit\w*\)\D{0,12}?(\d{1,3}(?:\.\d+)?)/i
+};
+function parseShot(text){
+  const t=text.replace(/\s+/g,' '),o={};
+  for(const k in SHOT_RX){const m=t.match(SHOT_RX[k]);if(m)o[k]=m[1]}
+  const d=t.match(/(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2})/);
+  if(d)o.dt=`${d[3]}-${d[2]}-${d[1]}T${d[4]}`;
+  return o;
+}
+const OP_ALIAS={jio:/^(rjil|r?jio|reliancejio)/,vi:/^(vil$|vi$|voda|idea)/,airtel:/^(airtel|bal$|bharti)/,tcl:/^(tcl|ttsl|ttml|ttl$|tata)/};
+const opKey=n=>{const x=String(n).toLowerCase().replace(/[^a-z]/g,'');for(const k in OP_ALIAS)if(OP_ALIAS[k].test(x))return k;return x};
+/* walks the text in screen order: operator, channel, kWh, Amps */
+function parseOps(text){
+  const t=text.replace(/\s+/g,' '),out=[];let op='',ch='',m;
+  const rx=/Customer\s*:\s*([A-Za-z]+)|\b([A-Za-z]+)\s+Select\s+Channel\s+No\D{0,8}?(\d{1,2})\b|Reading\s+in\s+KWH\s*\)?\s*[^A-Za-z0-9]{0,6}(\d+(?:\.\d+)?)|Load\s+in\s+Amps\D{0,8}?(\d+(?:\.\d+)?)/gi;
+  while((m=rx.exec(t))){
+    if(m[1]){if(opKey(m[1])!==op){op=opKey(m[1]);ch=''}}
+    else if(m[2]){op=opKey(m[2]);ch=m[3]}
+    else if(op&&ch)out.push({op,ch,f:m[4]!=null?'kw':'amp',v:m[4]??m[5]});
+  }
+  return out;
+}
+function shotBox(){return `<div class="field"><button class="btn b-g" id="shotbtn" style="width:100%">${I.cam}Upload screenshots</button><input type="file" id="shotin" accept="image/*" multiple hidden><div class="hint" id="shotst">Choose all screenshots of this site together. Check the values before saving.</div></div>`}
+function bindShots(apply){
+  const btn=$('#shotbtn'),inp=$('#shotin'),st=$('#shotst');
+  btn.onclick=()=>{inp.value='';inp.click()};
+  inp.onchange=async()=>{
+    const files=[...inp.files].sort((a,b)=>a.lastModified-b.lastModified||a.name.localeCompare(b.name));if(!files.length)return;
+    let w;btn.disabled=true;
+    try{
+      st.textContent='Starting reader (first time needs internet)…';
+      await loadScript(CDN.tess);
+      w=await withTimeout(Tesseract.createWorker('eng',1,{corePath:TESS_CORE}),120000,'Reader download timed out.');
+      let text='';
+      for(let i=0;i<files.length;i++){
+        st.textContent=`Reading screenshot ${i+1} of ${files.length}…`;
+        text+=' '+(await withTimeout(w.recognize(files[i]),60000,'Reading took too long.')).data.text;
+      }
+      if(st.isConnected)st.textContent=apply(parseShot(text),parseOps(text));
+    }catch(e){st.textContent='Could not read the screenshots. '+(e.message||e)}
+    finally{btn.disabled=false;if(w)w.terminate()}
+  };
+}
+function fillShot(F,keys,r){
+  const got=[],miss=[];
+  if(r.dt){F.dt=r.dt;$('#f-dt').value=r.dt;$('#f-dt').onchange({target:$('#f-dt')})}
+  keys.forEach(([k,n])=>{
+    if(r[k]!=null){F[k]=r[k];$('#f-'+k).value=r[k];setSrc(F,k,'OCR');got.push(n)}
+    else miss.push(n);
+  });
+  return `Filled: ${got.join(', ')||'nothing'}.${miss.length?' Not found: '+miss.join(', ')+'.':''}${r.dt?'':' Set the date yourself.'} Check each value before saving.`;
+}
+
+/* estimate dialog */
+function showEstimate(sid,key,label,dt,cb){
+  const e=estimateField(sid,key,dt);
+  if(!e)return toast('No previous reading for this site to estimate from');
+  const tag=x=>x.src==='EST'?' <span class="badge bd-EST">EST</span>':'';
+  const rows=e.method==='between'
+    ?`<span>Reading before</span><b>${fmtN(e.last.v)}${tag(e.last)}<br><small>${fmtDT(e.last.dt)}</small></b>
+      <span>Reading after</span><b>${fmtN(e.next.v)}<br><small>${fmtDT(e.next.dt)}</small></b>
+      <span>Average per day</span><b>${fmtN(e.rate,2)}</b><span>Days after first reading</span><b>${fmtN(e.elapsed,1)}</b>`
+    :`<span>Last reading</span><b>${fmtN(e.last.v)}${tag(e.last)}<br><small>${fmtDT(e.last.dt)}</small></b>
+      ${e.ref?`<span>Compared with</span><b>${fmtN(e.ref.v)}${tag(e.ref)}<br><small>${fmtDT(e.ref.dt)}</small></b>
+      <span>Used in that period</span><b>+${fmtN(e.last.v-e.ref.v)} in ${fmtN(daysBetween(e.ref.dt,e.last.dt),1)} days</b>`:''}
+      <span>Average per day</span><b>${e.ref?fmtN(e.rate,2):'—'}</b><span>Days since last reading</span><b>${fmtN(e.elapsed,1)}</b>`;
+  modal(`<h3>Estimate ${esc(label)}</h3>
+  <div class="dl">${rows}</div>
+  <div class="bigv o"><div style="font-size:12px;color:var(--m)">Estimated reading for ${fmtD(dt)}</div><b>${fmtN(e.est)}</b><div style="font-size:12px;color:var(--m)">${e.method==='between'?'between the two readings':`= ${fmtN(e.last.v)} + ${fmtN(e.rate,2)} × ${fmtN(e.elapsed,1)} days`}</div></div>
+  ${e.notes.map(n=>`<div class="warn" style="font-weight:500">${I.alert}<span>${esc(n)}</span></div>`).join('')}
+  <div class="note">This value will be saved and marked as <b>ESTIMATE</b>, never as an actual meter reading.</div>
+  <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-o" id="useEst">Use Estimated Value</button></div>`);
+  $('#useEst').onclick=()=>{closeModal();cb(e.est)};
+}
+
+/* ================= DIESEL FILLING PAGE ================= */
+function DieselPage(sid){
+  const site=siteById(sid);if(!site)return SiteList('diesel');preloadOCR();const SC=siteCfg(sid);
+  const F={dt:nowLocal(),src:{},kwh:'',dg:'',piu:'',opening:'',filled:''};
+  const prevInfo=()=>{
+    const day=dayOf(F.dt);
+    const prev=lastRecBefore(sid,'diesel',day);
+    const kwhP=lastBefore(fieldHist(sid,'kwh'),day,false);
+    return {prev,kwhP};
+  };
+  let P=prevInfo();
+  F.opening=P.prev&&isNum(P.prev.data.closing)?+P.prev.data.closing:SC.opening;
+  function hints(){
+    P=prevInfo();
+    $('#h-kwh').textContent=P.kwhP?`Previous: ${fmtN(P.kwhP.v)} on ${fmtD(P.kwhP.dt)}`:'No previous reading';
+    $('#h-dg').textContent=P.prev&&isNum(P.prev.data.dg)?`Previous: ${fmtN(P.prev.data.dg)} on ${fmtD(P.prev.dt)}`:'No previous DG reading (first record)';
+    $('#h-piu').textContent=P.prev&&isNum(P.prev.data.piu)?`Previous: ${fmtN(P.prev.data.piu)} on ${fmtD(P.prev.dt)}`:'No previous PIU reading';
+    $('#pinfo').innerHTML=`<span>Previous Date</span><b>${P.prev?fmtD(P.prev.dt):'—'}</b><span>Last DG HMR</span><b>${P.prev?fmtN(P.prev.data.dg):'—'}</b><span>Last EB kWh</span><b>${P.kwhP?fmtN(P.kwhP.v):'—'}</b><span>Last PIU HMR</span><b>${P.prev?fmtN(P.prev.data.piu):'—'}</b><span>Last Fuel</span><b>${P.prev?fmtN(P.prev.data.closing,1)+' L':'—'}</b>`;
+  }
+  function calc(){
+    const prevDg=P.prev&&isNum(P.prev.data.dg)?+P.prev.data.dg:null;
+    const dgDiff=isNum(F.dg)&&prevDg!=null?r2(+F.dg-prevDg):0;
+    const cons=r2(Math.max(0,dgDiff)*SC.rate);
+    const closing=r2((+F.opening||0)+(+F.filled||0)-cons);
+    return {prevDg,dgDiff,cons,closing};
+  }
+  function upd(){
+    const c=calc();
+    ['kwh','dg','piu'].forEach(k=>{const e=$('#e-'+k);e.textContent='';$('#f-'+k).classList.remove('bad')});
+    const chk=(k,prev)=>{if(isNum(F[k])&&prev!=null&&+F[k]<prev){$('#e-'+k).textContent=`Lower than previous reading (${fmtN(prev)}). Check meter.`;$('#f-'+k).classList.add('bad')}};
+    chk('kwh',P.kwhP?P.kwhP.v:null);chk('dg',c.prevDg);chk('piu',P.prev&&isNum(P.prev.data.piu)?+P.prev.data.piu:null);
+    $('#calc').className='calc'+(c.closing<0?' neg':'');
+    $('#calc').innerHTML=`<div class="l"><span>Opening balance</span><b>${fmtN(F.opening||0,1)} L</b></div>
+    <div class="l"><span>Diesel filled</span><b>${fmtN(F.filled||0,1)} L</b></div>
+    <div class="l"><span>DG hours difference</span><b>${fmtN(c.dgDiff)} Hrs</b></div>
+    <div class="l"><span>Diesel consumption (${SC.rate} L/Hr)</span><b>${fmtN(c.cons,1)} L</b></div>
+    <div class="l tot"><span>Closing Diesel Balance</span><b>${fmtN(c.closing,1)} L</b></div>`;
+    const over=SC.tank&&c.closing>SC.tank?`<div class="note">Closing balance (${fmtN(c.closing,1)} L) is more than this site's tank capacity (${SC.tank} L). Check diesel filled.</div>`:'';
+    $('#negw').innerHTML=over+(c.closing<0?`<div class="warn">${I.alert}<span>Closing balance is negative (${fmtN(c.closing,1)} L). Check DG hours, opening balance or diesel filled before saving.</span></div>`:'');
+  }
+  render(header('Diesel Filling - '+site.name,'#/diesel')+`<div class="wrap">
+    <div style="text-align:right;margin:-4px 0 6px"><a href="javascript:editSite('${sid}',true)" style="font-size:12.5px;color:var(--g1);font-weight:700">⚙ Site settings (${SC.rate} L/Hr${SC.tank?' · tank '+SC.tank+' L':''})</a></div>
+    <div class="info" id="pinfo"></div>
+    ${shotBox()}
+    <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
+    ${rField('kwh','EB kWh Reading','', '')}
+    ${rField('dg','DG Running Hours (HMR)','','',{est:false})}
+    ${rField('piu','PIU Running Hours (HMR)','','',{est:false})}
+    <div class="g2"><div class="field"><div class="lbl">Opening Diesel (L)</div><input class="inp" id="f-opening" data-k="opening" type="number" inputmode="decimal" step="any" value="${F.opening}"></div>
+    <div class="field"><div class="lbl">Diesel Filled (L)</div><input class="inp" id="f-filled" data-k="filled" type="number" inputmode="decimal" step="any" placeholder="0"></div></div>
+    <div class="calc" id="h-open" style="margin:-6px 0 12px;padding:8px 12px"></div>
+    <div id="calc" class="calc"></div><div id="negw"></div>
+    <div class="btns"><button class="btn b-g" id="save">${I.save}Save Record</button><button class="btn b-gr" id="clr">${I.clear}Clear</button></div>
+  </div>`,'home');
+  const openHint=()=>{const p=P.prev,c=p&&isNum(p.data.closing)?+p.data.closing:null;$('#h-open').innerHTML=`<div class="l"><span>Previous closing balance${p?' ('+fmtD(p.dt)+')':''}</span><b style="color:${c==null?'var(--m)':c<0?'var(--r)':c>0?'var(--g1)':'var(--m)'}">${c==null?'— first record':(c>0?'+':c<0?'−':'')+fmtN(Math.abs(c),1)+' L'}</b></div><div class="hint" style="margin:2px 0 0">Opening = previous closing (or ${SC.opening} L for the first record). 0 and minus are allowed — edit if a dip shows otherwise.</div>`};
+  hints();upd();openHint();
+  bindShots(r=>{const m=fillShot(F,[['kwh','EB kWh'],['dg','DG HMR'],['piu','PIU HMR']],r);upd();return m+(r.fuel!=null?` Tank balance in screenshot: ${r.fuel} L (compare with closing balance).`:'')+' Enter diesel filled yourself.'});
+  $('#f-dt').onchange=e=>{F.dt=e.target.value||nowLocal();hints();openHint();if(!$('#f-opening').dataset.touched){const p=P.prev;F.opening=p&&isNum(p.data.closing)?+p.data.closing:SC.opening;$('#f-opening').value=F.opening}upd()};
+  $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;if(k==='opening')el.dataset.touched=1;if(['kwh','dg','piu'].includes(k))setSrc(F,k,'MANUAL');upd()});
+  $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR({kwh:'EB kWh',dg:'DG HMR',piu:'PIU HMR'}[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');upd()})});
+  $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,'EB kWh',F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');upd()})});
+  $('#clr').onclick=()=>{if(confirm('Clear all entered values?'))DieselPage(sid)};
+  $('#save').onclick=async()=>{
+    if(!isNum(F.dg))return toast('Enter DG running hours');
+    const c=calc();
+    if(c.closing<0&&!confirm(`Closing balance is NEGATIVE (${fmtN(c.closing,1)} L).\nThis usually means a wrong reading. Save anyway?`))return;
+    if($$('.inp.bad').length&&!confirm('Some readings are lower than the previous reading (meter reset/replaced?). Save anyway?'))return;
+    const day=dayOf(F.dt);const dup=sameDayRec(sid,'diesel',day);
+    if(dup&&!confirm(`A diesel record for ${site.name} on ${fmtD(day)} already exists.\nOK = replace it with this one\nCancel = do not save`))return;
+    const rec={id:dup?dup.id:uid(),type:'diesel',site:sid,siteName:site.name,dt:F.dt,user:S.user,phone:S.phone,createdAt:dup?dup.createdAt:Date.now(),deleted:false,
+      data:{kwh:isNum(F.kwh)?+F.kwh:'',dg:+F.dg,piu:isNum(F.piu)?+F.piu:'',opening:+F.opening||0,filled:+F.filled||0,dgDiff:c.dgDiff,consumption:c.cons,closing:c.closing,rate:SC.rate,
+        prev:P.prev?{dt:P.prev.dt,dg:P.prev.data.dg,piu:P.prev.data.piu,closing:P.prev.data.closing}:null,prevKwh:P.kwhP?{dt:P.kwhP.dt,v:P.kwhP.v}:null},
+      src:{kwh:isNum(F.kwh)?F.src.kwh||'MANUAL':'',dg:F.src.dg||'MANUAL',piu:isNum(F.piu)?F.src.piu||'MANUAL':''}};
+    await putRec(rec);
+    modal(`<div class="okbig"><div class="c">${I.ok}</div><b>Record Saved Successfully!</b></div>
+    <div class="dl"><span>Site</span><b>${esc(site.name)}</b><span>Date</span><b>${fmtDT(rec.dt)}</b><span>EB kWh</span><b>${fmtN(rec.data.kwh)} ${rec.src.kwh==='EST'?'(Est.)':''}</b><span>DG HMR</span><b>${fmtN(rec.data.dg)}</b><span>PIU HMR</span><b>${fmtN(rec.data.piu)}</b><span>Opening</span><b>${fmtN(rec.data.opening,1)} L</b><span>Filled</span><b>${fmtN(rec.data.filled,1)} L</b><span>Consumption</span><b>${fmtN(rec.data.consumption,1)} L</b><span>Closing balance</span><b>${fmtN(rec.data.closing,1)} L</b></div>
+    <div class="btns"><button class="btn b-gr" onclick="location.hash='#/history'">View History</button><button class="btn b-g" onclick="location.hash='#/'">Back to Menu</button></div>`);
+  };
+}
+
+/* ================= ENERGY PAGE ================= */
+function EnergyPage(sid){
+  const site=siteById(sid);if(!site)return SiteList('energy');preloadOCR();const SOPS=siteCfg(sid).ops.slice();
+  const F={dt:nowLocal(),kwh:'',kvah:'',dg:'',piu:'',src:{},ops:{}};
+  const initOp=o=>{if(!F.ops[o]){F.ops[o]={};CHS.forEach(c=>F.ops[o][c]={kw:'',amp:''})}};
+  SOPS.forEach(initOp);
+  let tab=SOPS[0];let P;const PV={};
+  const LBL={kwh:'EB kWh',kvah:'EB kVAh',dg:'DG HMR',piu:'PIU HMR'};
+  const prevE=()=>lastRecBefore(sid,'energy',dayOf(F.dt));
+  function hints(){
+    P=prevE();const day=dayOf(F.dt);
+    ['kwh','kvah','dg','piu'].forEach(k=>{PV[k]=lastBefore(fieldHist(sid,k),day,false);$('#h-'+k).textContent=PV[k]?`Previous: ${fmtN(PV[k].v)} on ${fmtD(PV[k].dt)}`:'No previous reading'});
+    $('#pinfo').innerHTML=`<span>Previous Date</span><b>${P?fmtD(P.dt):'—'}</b><span></span><b></b><span>EB kWh</span><b>${PV.kwh?fmtN(PV.kwh.v):'—'}</b><span>EB kVAh</span><b>${PV.kvah?fmtN(PV.kvah.v):'—'}</b><span>DG HMR</span><b>${PV.dg?fmtN(PV.dg.v):'—'}</b><span>PIU HMR</span><b>${PV.piu?fmtN(PV.piu.v):'—'}</b>`;
+  }
+  function opTable(){
+    if(!SOPS.length){$('#tabs').innerHTML=`<button id="addop" style="flex:none">+ Add operator</button>`;$('#optbl').innerHTML='<tr><td class="empty">No operators for this site</td></tr>';$('#addop').onclick=addOp;return}
+    if(!SOPS.includes(tab))tab=SOPS[0];
+    const prevOps=P?.data.ops?.[tab]||{};
+    $('#tabs').innerHTML=SOPS.map(o=>{const has=CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp));return `<button data-tab="${esc(o)}" class="${o===tab?'on':''}">${esc(o)}${has?'<span class="tk"></span>':''}</button>`}).join('')+`<button id="addop" style="flex:none;min-width:48px;font-size:18px;color:var(--g1)" title="Add operator">+</button>`;
+    $('#optbl').innerHTML=`<tr><th>CH</th><th>kW / kWh</th><th>Amp</th><th></th></tr>`+CHS.map(c=>{
+      const v=F.ops[tab][c],pv=prevOps[c]||{};
+      const cls=f=>{const s=F.src[`${tab}.${c}.${f}`];return s==='EST'?'est':s==='OCR'?'ocr':''};
+      return `<tr><td>CH${c}</td>
+      <td><input class="inp ${cls('kw')}" data-op="${c}" data-f="kw" type="number" inputmode="decimal" step="any" value="${v.kw}" placeholder="${isNum(pv.kw)?'prev '+pv.kw:'kW'}"></td>
+      <td><input class="inp ${cls('amp')}" data-op="${c}" data-f="amp" type="number" inputmode="decimal" step="any" value="${v.amp}" placeholder="${isNum(pv.amp)?'prev '+pv.amp:'A'}"></td>
+      <td><div class="mini"><button class="mb t-cam" data-ocam="${c}">${I.cam}</button><button class="mb t-est" data-oest="${c}">${I.est}</button></div></td></tr>`}).join('');
+    $$('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;opTable()});
+    $('#addop').onclick=addOp;
+    $$('[data-op]').forEach(el=>el.oninput=()=>{const c=el.dataset.op,f=el.dataset.f;F.ops[tab][c][f]=el.value;F.src[`${tab}.${c}.${f}`]='MANUAL';el.classList.remove('est','ocr')});
+    $$('[data-ocam]').forEach(b=>b.onclick=()=>{const c=b.dataset.ocam;openOCR(`${tab} CH${c}`,(v,t)=>{const f=t==='Amp'?'amp':'kw';F.ops[tab][c][f]=v;F.src[`${tab}.${c}.${f}`]='OCR';opTable()},['kW','Amp'])});
+    $$('[data-oest]').forEach(b=>b.onclick=()=>{const c=b.dataset.oest;let got=0;
+      ['kw','amp'].forEach(f=>{const h=opHist(sid,tab,c,f).slice(-3);if(!h.length)return;const avg=r2(h.reduce((s,x)=>s+x.v,0)/h.length);F.ops[tab][c][f]=avg;F.src[`${tab}.${c}.${f}`]='EST';got++});
+      if(!got)return toast(`No previous ${tab} CH${c} readings to estimate from`);
+      toast('Estimated from average of last readings');opTable()});
+  }
+  function addOp(){
+    const others=OPS.filter(o=>!SOPS.includes(o));
+    modal(`<h3>Add operator to ${esc(site.name)}</h3>
+      ${others.length?`<div class="lbl">Existing operators</div><div class="opts">${others.map(o=>`<button data-pick="${esc(o)}">${esc(o)}</button>`).join('')}</div><div class="lbl mt">Or a new operator</div>`:'<div class="lbl">New operator name</div>'}
+      <input class="sel" id="newop" placeholder="e.g. Tata, Reliance, ACT" maxlength="24">
+      <div class="hint">A new operator is added only to this site. To add it to other sites, use Settings → Site Settings.</div>
+      <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="opok">Add</button></div>`);
+    const done=async name=>{
+      name=cleanName(name);if(!name)return toast('Enter operator name');
+      const ex=OPS.find(o=>o.toLowerCase()===name.toLowerCase());
+      if(ex)name=ex;else{freezeSiteOps();OPS.push(name);S.operators=OPS.slice()}
+      if(SOPS.includes(name)){closeModal();tab=name;return opTable()}
+      SOPS.push(name);site.ops=SOPS.slice();initOp(name);await saveSiteConfig();
+      closeModal();tab=name;opTable();toast(name+' added to '+site.name);
+    };
+    $$('[data-pick]').forEach(b=>b.onclick=()=>done(b.dataset.pick));
+    $('#opok').onclick=()=>done($('#newop').value);
+  }
+  render(header('Energy Reading - '+site.name,'#/energy')+`<div class="wrap">
+    <div class="info b" id="pinfo"></div>
+    ${shotBox()}
+    <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
+    ${rField('kwh','EB kWh Reading','','')}
+    ${rField('kvah','EB kVAh Reading','','')}
+    ${rField('dg','DG Running Hours (HMR)','','',{est:false})}
+    ${rField('piu','PIU Running Hours (HMR)','','',{est:false})}
+    <div class="sec-t mt">Operator Readings</div>
+    <div class="tabs" id="tabs"></div>
+    <div class="scroll"><table class="optbl" id="optbl"></table></div>
+    <div class="hint" style="margin:-6px 0 12px">Orange = estimate, blue = camera. Tap <b>+</b> to add an operator. Switch operators freely — values are kept until you save.</div>
+    <div class="btns"><button class="btn b-g" id="save">${I.save}Save Record</button><button class="btn b-gr" id="clr">${I.clear}Clear</button></div>
+  </div>`,'home');
+  hints();opTable();
+  bindShots((r,list)=>{
+    const m=fillShot(F,[['kwh','EB kWh'],['kvah','EB kVAh'],['dg','DG HMR'],['piu','PIU HMR']],r);chk();
+    const done=new Set(),skip=new Set();
+    list.forEach(x=>{
+      const o=SOPS.find(n=>opKey(n)===x.op),c=CHS.find(n=>String(n)===String(+x.ch));
+      if(!o||c==null)return skip.add(`${x.op.toUpperCase()} CH${x.ch}`);
+      F.ops[o][c][x.f]=x.v;F.src[`${o}.${c}.${x.f}`]='OCR';done.add(`${o} CH${c} ${x.f==='kw'?'kWh':'Amp'} ${x.v}`);tab=o;
+    });
+    opTable();
+    return m+` Operators: ${[...done].join('; ')||'none found'}.${skip.size?' Not on this site: '+[...skip].join(', ')+'.':''}`;
+  });
+  const chk=()=>['kwh','kvah','dg','piu'].forEach(k=>{const p=PV[k];const bad=isNum(F[k])&&p&&+F[k]<p.v;$('#f-'+k).classList.toggle('bad',!!bad);$('#e-'+k).textContent=bad?`Lower than previous reading (${fmtN(p.v)}). Check meter.`:''});
+  $('#f-dt').onchange=e=>{F.dt=e.target.value||nowLocal();hints();opTable();chk()};
+  $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;setSrc(F,k,'MANUAL');chk()});
+  $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR(LBL[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');chk()})});
+  $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,LBL[k],F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');chk()})});
+  $('#clr').onclick=()=>{if(confirm('Clear all entered values (all operators)?'))EnergyPage(sid)};
+  $('#save').onclick=async()=>{
+    const anyOp=SOPS.some(o=>CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp)));
+    if(!['kwh','kvah','dg','piu'].some(k=>isNum(F[k]))&&!anyOp)return toast('Nothing to save – enter at least one reading');
+    if($$('.inp.bad').length&&!confirm('Some readings are lower than previous (meter reset/replaced?). Save anyway?'))return;
+    const day=dayOf(F.dt);const dup=sameDayRec(sid,'energy',day);
+    if(dup&&!confirm(`An energy record for ${site.name} on ${fmtD(day)} already exists.\nOK = replace it\nCancel = do not save`))return;
+    const ops={};const src={};
+    SOPS.forEach(o=>{ops[o]={};CHS.forEach(c=>{const v=F.ops[o][c];ops[o][c]={kw:isNum(v.kw)?+v.kw:'',amp:isNum(v.amp)?+v.amp:''};['kw','amp'].forEach(f=>{if(isNum(v[f]))src[`${o}.${c}.${f}`]=F.src[`${o}.${c}.${f}`]||'MANUAL'})})});
+    ['kwh','kvah','dg','piu'].forEach(k=>{if(isNum(F[k]))src[k]=F.src[k]||'MANUAL'});
+    const pv=k=>PV[k]?{dt:PV[k].dt,v:PV[k].v}:null;
+    const rec={id:dup?dup.id:uid(),type:'energy',site:sid,siteName:site.name,dt:F.dt,user:S.user,phone:S.phone,createdAt:dup?dup.createdAt:Date.now(),deleted:false,
+      data:{kwh:isNum(F.kwh)?+F.kwh:'',kvah:isNum(F.kvah)?+F.kvah:'',dg:isNum(F.dg)?+F.dg:'',piu:isNum(F.piu)?+F.piu:'',ops,prevKwh:pv('kwh'),prevKvah:pv('kvah'),prevDg:pv('dg'),prevPiu:pv('piu')},src};
+    await putRec(rec);
+    modal(`<div class="okbig"><div class="c">${I.ok}</div><b>Energy Reading Saved!</b></div>
+    <div class="dl"><span>Site</span><b>${esc(site.name)}</b><span>Date</span><b>${fmtDT(rec.dt)}</b>${['kwh','kvah','dg','piu'].map(k=>`<span>${LBL[k]}</span><b>${fmtN(rec.data[k])} ${src[k]==='EST'?'(Est.)':''}</b>`).join('')}<span>Operators filled</span><b>${esc(SOPS.filter(o=>CHS.some(c=>isNum(ops[o][c].kw)||isNum(ops[o][c].amp))).join(', ')||'—')}</b></div>
+    <div class="btns"><button class="btn b-gr" onclick="location.hash='#/history'">View History</button><button class="btn b-g" onclick="location.hash='#/'">Back to Menu</button></div>`);
+  };
+}
+
+/* ================= DIESEL REQUEST ================= */
+const RF=[['kwh','EB kWh'],['kvah','EB kVAh'],['dg','DG HMR'],['piu','PIU HMR'],['fuel','Fuel level']];
+const reqDaysDefault=sid=>{const st=siteById(sid)||{};return isNum(st.reqDays)&&+st.reqDays>0?+st.reqDays:isNum(S.reqDays)&&+S.reqDays>0?+S.reqDays:30};
+/* o.curDay = use readings on/before this date; o.prevDay = exact previous date; o.days = how many days back */
+function buildSnapshot(sid,o={}){
+  const H={};RF.forEach(([f])=>H[f]=fieldHist(sid,f));
+  const cur={},prev={};
+  RF.forEach(([f])=>{const h=H[f];const c=o.curDay?lastBefore(h,o.curDay,true):h[h.length-1];if(c)cur[f]=c});
+  const curDays=['dg','fuel'].map(f=>cur[f]?.day).filter(Boolean);
+  const curDay=o.curDay||(curDays.length?curDays.sort().pop():Object.values(cur).map(x=>x.day).sort().pop());
+  if(!curDay)return null;
+  const days=o.days||reqDaysDefault(sid);
+  const target=o.prevDay||addDays(curDay,-days);let fallback=false;
+  RF.forEach(([f])=>{let p=lastBefore(H[f],target,true);if(p&&p.day>=curDay)p=null;if(!p&&!o.prevDay){p=H[f].find(x=>x.day<curDay)||null;if(p)fallback=true}if(p)prev[f]=p});
+  const prevDays=['dg','fuel'].map(f=>prev[f]?.day).filter(Boolean);
+  const prevDay=prevDays.length?prevDays.sort().pop():Object.values(prev).map(x=>x.day).sort().pop()||'';
+  const fills=recsOf(sid,'diesel').filter(r=>prevDay&&dayOf(r.dt)>prevDay&&dayOf(r.dt)<=curDay&&+r.data.filled>0);
+  const filled=r2(fills.reduce((s,r)=>s+(+r.data.filled||0),0));
+  return {curDay,prevDay,target,days,exactPrev:!!o.prevDay,fallback,filled,fills:fills.length,
+    cur:Object.fromEntries(RF.map(([f])=>[f,cur[f]?{v:cur[f].v,src:cur[f].src}:{v:'',src:''}])),
+    prev:Object.fromEntries(RF.map(([f])=>[f,prev[f]?{v:prev[f].v,src:prev[f].src}:{v:'',src:''}]))};
+}
+function reqCalc(R,sid){
+  const SC=siteCfg(sid);
+  const d=f=>isNum(R.cur[f].v)&&isNum(R.prev[f].v)?r2(R.cur[f].v-R.prev[f].v):'';
+  const dg=d('dg');
+  const fuelDiff=isNum(R.cur.fuel.v)&&isNum(R.prev.fuel.v)?r2(R.prev.fuel.v-R.cur.fuel.v):'';
+  const cons=isNum(dg)?r2(Math.max(0,dg)*SC.rate):'';
+  const tankUse=isNum(fuelDiff)?r2(fuelDiff+(+R.filled||0)):'';
+  const tankFill=SC.tank&&isNum(R.cur.fuel.v)?r2(Math.max(0,SC.tank-R.cur.fuel.v)):'';
+  let req=isNum(cons)&&isNum(R.cur.fuel.v)?r2(Math.max(0,cons-R.cur.fuel.v)):'';
+  if(SC.method==='tank'&&isNum(tankFill))req=tankFill;
+  else if(isNum(req)&&isNum(tankFill))req=Math.min(req,tankFill);
+  return {kwh:d('kwh'),kvah:d('kvah'),dg,piu:d('piu'),fuelDiff,cons,tankUse,req,tankFill,rate:SC.rate,method:SC.method,tank:SC.tank};
+}
+function reqMessage(sid,R,C){
+  const e=(o)=>o.src==='EST'?' (Est.)':'';
+  const v=(o,dec=2)=>fmtN(o.v,dec)+e(o);
+  const L=[];
+  L.push(siteName(sid),'',`Current: ${fmtD(R.curDay)}`,`EB kWh: ${v(R.cur.kwh)}`,`EB kVAh: ${v(R.cur.kvah)}`,`DG HMR: ${v(R.cur.dg)}`,`PIU HMR: ${v(R.cur.piu)}`,`Fuel level: ${fmtN(R.cur.fuel.v,1)} Litres`,'',
+    `Previous: ${fmtD(R.prevDay)}`,`EB kWh: ${v(R.prev.kwh)}`,`EB kVAh: ${v(R.prev.kvah)}`,`DG HMR: ${v(R.prev.dg)}`,`PIU HMR: ${v(R.prev.piu)}`,`Fuel level: ${fmtN(R.prev.fuel.v,1)} Litres`,'',
+    'Consumption and Difference Summary',`EB kWh Consumption: ${fmtN(C.kwh)}`,`EB kVAh Consumption: ${fmtN(C.kvah)}`,`DG Running Hours: ${fmtN(C.dg)}`,`PIU Running Hours: ${fmtN(C.piu)}`,`Fuel Level Difference: ${fmtN(C.fuelDiff,1)} Litres`);
+  if(+R.filled>0)L.push(`Diesel Filled in Period: ${fmtN(R.filled,1)} Litres`);
+  L.push(`DG Diesel Consumption (${C.rate} L/Hr): ${fmtN(C.cons,1)} Litres`,`Diesel Requirement: ${fmtN(C.req,1)} Litres`,'','Kindly arrange the required diesel filling.');
+  return L.join('\n');
+}
+let MSG=null;
+function RequestPage(sid,o={}){
+  const site=siteById(sid);if(!site)return SiteList('request');
+  const R=buildSnapshot(sid,o);
+  if(!R){render(header('Diesel Request - '+site.name,'#/request')+`<div class="wrap"><div class="empty">No saved readings for ${esc(site.name)} yet.<br><br>Save a Diesel Filling record (and an Energy Reading for kVAh) first.</div><button class="btn b-g" onclick="location.hash='#/diesel/${sid}'">Go to Diesel Filling</button></div>`,'home');return}
+  const box=(k,cls,title,day)=>`<div class="cbox ${cls}"><h4>${title}</h4><div class="d"><input type="date" id="d-${k}" value="${day||''}" style="border:0;background:transparent;font:inherit;font-weight:800;width:100%;padding:0"></div>
+    ${RF.map(([f,l])=>`<div class="kv"><span>${l}${f==='fuel'?' (L)':''}</span><input type="number" step="any" inputmode="decimal" data-rk="${k}" data-rf="${f}" value="${isNum(R[k][f].v)?R[k][f].v:''}" class="${!isNum(R[k][f].v)?'miss':R[k][f].src==='EST'?'est':''}" placeholder="needed"></div>`).join('')}</div>`;
+  render(header('Diesel Request - '+site.name,'#/request')+`<div class="wrap">
+    <div id="missing"></div>
+    <div class="card" style="padding:12px;margin-bottom:12px"><div class="lbl" style="margin-bottom:8px">Compare with readings from</div>
+      <div class="opts" style="margin:0 0 8px">${[7,10,15,20,30,45,60].map(d=>`<button data-rd="${d}" class="${!R.exactPrev&&R.days===d?'on':''}">${d} days</button>`).join('')}</div>
+      <div class="row" style="align-items:center"><input class="sel" id="rdays" type="number" min="1" max="365" inputmode="numeric" value="${R.exactPrev?'':R.days}" placeholder="Other" style="max-width:100px"><span style="font-size:14px">days before current reading</span></div>
+      <div class="hint" style="margin-top:8px">Period used: <b>${R.prevDay?fmtD(R.prevDay):'—'} → ${fmtD(R.curDay)}</b>${R.prevDay?` = <b>${Math.round(daysBetween(R.prevDay,R.curDay))} days</b>`:''}. You can also pick any date in the boxes below.</div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:8px"><input type="checkbox" id="rdef" style="width:18px;height:18px"> Use ${R.exactPrev?'this period':R.days+' days'} as default for ${esc(site.name)}</label></div>
+    ${R.fallback?`<div class="note">No reading found ${R.days} days back (on/before ${fmtD(R.target)}). Using the oldest available earlier reading instead.</div>`:''}
+    ${R.exactPrev&&!R.prevDay?`<div class="note">No reading on or before ${fmtD(R.target)}. Pick a later previous date or fewer days.</div>`:''}
+    <div class="cmp">${box('cur','c','Current Reading',R.curDay)}${box('prev','p','Previous Reading',R.prevDay)}</div>
+    <div class="field"><div class="lbl">Diesel filled between these dates (L)</div><input class="inp sm" id="r-filled" type="number" step="any" inputmode="decimal" value="${R.filled}"><div class="hint">${R.fills} filling record(s) found in Diesel Filling history. Edit only if a filling was not recorded.</div></div>
+    <div class="sum" id="sum"></div>
+    <button class="btn b-o" id="gen">${I.wa}Generate Message</button>
+  </div>`,'home');
+  function upd(){
+    const C=reqCalc(R,sid);
+    const miss=[];RF.forEach(([f,l])=>{if(!isNum(R.cur[f].v))miss.push('Current '+l);if(!isNum(R.prev[f].v))miss.push('Previous '+l)});
+    if(!R.prevDay)miss.push('Previous date');
+    $('#missing').innerHTML=miss.length?`<div class="warn">${I.alert}<span>Missing information: ${miss.join(', ')}. Please enter it in the red boxes below.</span></div>`:'';
+    $('#sum').innerHTML=`<h4>Consumption and Difference</h4>
+    <div class="l"><span>EB kWh Consumption</span><b>${fmtN(C.kwh)}</b></div>
+    <div class="l"><span>EB kVAh Consumption</span><b>${fmtN(C.kvah)}</b></div>
+    <div class="l"><span>DG Running Hours</span><b>${fmtN(C.dg)}</b></div>
+    <div class="l"><span>PIU Running Hours</span><b>${fmtN(C.piu)}</b></div>
+    <div class="l"><span>Fuel Level Difference</span><b>${fmtN(C.fuelDiff,1)} L</b></div>
+    <div class="l"><span>Diesel Filled in Period</span><b>${fmtN(R.filled||0,1)} L</b></div>
+    <div class="l"><span>DG Consumption (${C.rate} L/Hr)</span><b>${fmtN(C.cons,1)} L</b></div>
+    ${isNum(C.tankUse)&&isNum(C.cons)&&Math.abs(C.tankUse-C.cons)>5?`<div class="l" style="color:var(--y)"><span>Tank-based use (prev + filled − current)</span><b>${fmtN(C.tankUse,1)} L</b></div>`:''}
+    <div class="l req"><span>Diesel Requirement (Est.)</span><b>${fmtN(C.req,1)} L</b></div>
+    ${C.tank?`<div class="l"><span>Tank capacity / space</span><b>${fmtN(C.tank)} L / ${fmtN(C.tankFill,1)} L</b></div>`:''}
+    <div class="hint">${C.method==='tank'?`This site: requirement = fill tank to full (${C.tank} L) − current fuel.`:`Requirement = DG consumption for the period (${C.rate} L/Hr) − current fuel balance${C.tank?', limited to tank space':''}.`} <a href="javascript:editSite('${sid}',true)">Change site settings</a></div>`;
+    $('#gen').disabled=!!miss.length;
+    return C;
+  }
+  upd();
+  $$('[data-rk]').forEach(el=>el.oninput=()=>{R[el.dataset.rk][el.dataset.rf]={v:isNum(el.value)?+el.value:'',src:'MANUAL'};el.classList.toggle('miss',!isNum(el.value));el.classList.remove('est');upd()});
+  const keep={curDay:o.curDay};
+  $$('[data-rd]').forEach(b=>b.onclick=()=>RequestPage(sid,{...keep,days:+b.dataset.rd}));
+  $('#rdays').onchange=e=>{const d=Math.round(+e.target.value);if(d>0&&d<=365)RequestPage(sid,{...keep,days:d});else toast('Enter 1 to 365 days')};
+  $('#d-cur').onchange=e=>{const v=e.target.value;if(!v)return;RequestPage(sid,R.exactPrev?{curDay:v,prevDay:R.target<v?R.target:undefined}:{curDay:v,days:R.days})};
+  $('#d-prev').onchange=e=>{const v=e.target.value;if(!v)return;if(v>=R.curDay)return toast('Previous date must be before the current date');RequestPage(sid,{...keep,curDay:R.curDay,prevDay:v})};
+  $('#rdef').onchange=async e=>{if(!e.target.checked)return;const d=R.exactPrev&&R.prevDay?Math.round(daysBetween(R.prevDay,R.curDay)):R.days;site.reqDays=d;await saveSiteConfig();toast(`${site.name}: default ${d} days`)};
+  $('#r-filled').oninput=e=>{R.filled=+e.target.value||0;upd()};
+  $('#gen').onclick=async()=>{
+    const C=upd();const text=reqMessage(sid,R,C);
+    const rec={id:uid(),type:'request',site:sid,siteName:site.name,dt:nowLocal(),user:S.user,phone:S.phone,createdAt:Date.now(),deleted:false,
+      data:{curDay:R.curDay,prevDay:R.prevDay,cur:R.cur,prev:R.prev,filled:R.filled,calc:C,requirement:C.req,message:text},src:{}};
+    await putRec(rec);
+    MSG={sid,text,recId:rec.id};location.hash='#/msg';
+  };
+}
+function MsgPage(){
+  if(!MSG)return location.hash='#/request';
+  render(header('Generated Message','#/request/'+MSG.sid)+`<div class="wrap">
+    <textarea class="msg" id="msg" readonly>${esc(MSG.text)}</textarea>
+    <div class="btns"><button class="btn b-g" id="cp">${I.copy}Copy</button><button class="btn b-wa" id="wa">${I.wa}WhatsApp</button><button class="btn b-b" id="ed">${I.edit}Edit</button></div>
+    <div class="hint mt">WhatsApp opens with the message ready — choose the contact/group and press send yourself.</div>
+  </div>`,'home');
+  const ta=$('#msg');
+  const persist=async()=>{MSG.text=ta.value;const r=RECS.find(x=>x.id===MSG.recId);if(r&&r.data.message!==MSG.text){r.data.message=MSG.text;await putRec(r)}};
+  $('#ed').onclick=()=>{if(ta.readOnly){ta.readOnly=false;ta.focus();$('#ed').innerHTML=I.ok+'Done'}else{ta.readOnly=true;$('#ed').innerHTML=I.edit+'Edit';persist();toast('Message updated')}};
+  $('#cp').onclick=async()=>{await persist();try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.readOnly=false;ta.select();document.execCommand('copy');ta.readOnly=true}toast('Message copied')};
+  $('#wa').onclick=async()=>{await persist();const n=(siteCfg(MSG.sid).wa||'').replace(/\D/g,'');window.open(`https://wa.me/${n}?text=${encodeURIComponent(ta.value)}`,'_blank')};
+}
+
+/* ================= DIESEL STOCK MANAGEMENT ================= */
+/* Independent module with THREE separate balances:
+   1. Company allocation balance = Allocated − Purchased            (− = you bought more than allocated)
+   2. Personally funded diesel    = Purchased − Allocated (if more)  (paid from your own money)
+   3. Physical stock              = Balance set + Purchased + Received − Filled − Transferred out
+      split into company-funded stock and personally-funded stock (fills use company diesel first). */
+const SK={
+  allocation:{l:'Allocated',s:'Allocated',hint:'Diesel allocated by the company for this site. Enter litres OR rupees. It is the company budget — it does not add to physical stock.'},
+  purchase:{l:'Purchased',s:'Purchased',hint:'Diesel actually bought. Paid from company allocation first; anything above the allocation is counted as your own money. Adds to physical stock.'},
+  fill:{l:'Filled',s:'Filled',hint:'Diesel filled into the DG. Enter litres OR rupees. Reduces physical stock.'},
+  opening:{l:'Balance',s:'Balance',hint:'Sets the physical stock to this value (0 and minus allowed). Use it to start, or after checking the stock physically.'},
+  usage:{l:'Filled',s:'Filled'},tin:{s:'Received'},tout:{s:'Transferred'},filled:{s:'Filled (Diesel Filling)'}
+};
+const TABS=['allocation','purchase','fill','opening'];
+const FILLK=['fill','usage','filled'];
+const fmtRs=v=>isNum(v)?'₹'+(+v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
+const fmtL=v=>fmtN(v,2)+' L';
+const sgn=v=>v>0.004?'+':v<-0.004?'−':'';
+const colr=v=>v>0.004?'var(--g1)':v<-0.004?'var(--r)':'var(--m)';
+const sL=v=>`<span style="color:${colr(v)};font-weight:700">${sgn(v)}${fmtN(Math.abs(v),2)} L</span>`;
+const sR=v=>`<span style="color:${colr(v)};font-weight:700">${sgn(v)}${fmtRs(Math.abs(v))}</span>`;
+const tL=v=>`${sgn(v)}${fmtN(Math.abs(v),2)} L`,tR=v=>`${sgn(v)}${fmtRs(Math.abs(v))}`;
+const stockRecs=()=>live().filter(r=>r.type==='stock');
+function priceOn(day){const h=(S.priceHistory||[]).filter(p=>p.from<=day).sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:((a.auto?0:1)-(b.auto?0:1))||((a.at||0)-(b.at||0)));return h.length?+h[h.length-1].price:+(S.dieselPrice||100.80)}
+const autoFillOn=()=>S.stockAutoFill===true;
+function stockStart(sid){const st=siteById(sid)||{};if(st.stockStart)return st.stockStart;const ds=stockRecs().filter(r=>r.site===sid||r.data.to===sid).map(r=>dayOf(r.dt)).sort();return ds[0]||''}
+/* derive the three balances from cumulative totals */
+function derive(t){
+  t.compBalL=r2(t.allocation-t.purchase);t.compBalR=r2(t.allocAmt-t.purchaseAmt);
+  t.persL=r2(Math.max(0,t.purchase-t.allocation));t.persR=r2(Math.max(0,t.purchaseAmt-t.allocAmt));
+  t.compPurchL=r2(Math.min(t.purchase,t.allocation));t.compPurchR=r2(Math.min(t.purchaseAmt,t.allocAmt));
+  t.stock=r2(t.adj+t.purchase+t.tin-t.filled-t.tout);
+  const avail=t.adj+t.compPurchL+t.tin,out=t.filled+t.tout,fromC=Math.min(out,Math.max(0,avail));
+  t.compStock=r2(avail-fromC);t.persStock=r2(t.persL-(out-fromC));
+  return t;
+}
+const zeroT=()=>({adj:0,allocation:0,allocAmt:0,purchase:0,purchaseAmt:0,filled:0,filledAmt:0,tin:0,tout:0,n:0});
+function addMove(t,m){
+  t.n++;
+  if(m.kind==='opening')t.adj+=m.delta;
+  else if(m.kind==='allocation'){t.allocation+=m.qty;t.allocAmt+=m.amount}
+  else if(m.kind==='purchase'){t.purchase+=m.qty;t.purchaseAmt+=m.amount}
+  else if(FILLK.includes(m.kind)){t.filled+=m.qty;t.filledAmt+=m.amount}
+  else if(m.kind==='tin')t.tin+=m.qty;else if(m.kind==='tout')t.tout+=m.qty;
+}
+/* full ledger for one site with running balances */
+function stockMoves(sid){
+  const out=[];
+  stockRecs().forEach(r=>{const d=r.data,q=+d.qty||0;
+    if(d.kind==='transfer'){if(r.site===sid)out.push({r,dt:r.dt,kind:'tout',qty:q,amount:null,price:null});if(d.to===sid)out.push({r,dt:r.dt,kind:'tin',qty:q,amount:null,price:null});return}
+    if(r.site!==sid)return;
+    out.push({r,dt:r.dt,kind:d.kind,qty:q,amount:isNum(d.amount)?+d.amount:null,price:isNum(d.price)?+d.price:null});
+  });
+  const start=stockStart(sid);
+  if(autoFillOn()&&start)recsOf(sid,'diesel').forEach(r=>{const q=+r.data.filled||0;if(q>0&&dayOf(r.dt)>=start)out.push({r,dt:r.dt,kind:'filled',qty:q,auto:true,amount:null,price:null})});
+  const pr={opening:0,allocation:1,purchase:2,tin:3,filled:4,fill:4,usage:5,tout:6};
+  const key=m=>m.dt+'|'+String(m.r.createdAt||0).padStart(15,'0');
+  const opens=out.filter(m=>m.kind==='opening').map(key).sort();
+  out.forEach(m=>{const d=dayOf(m.dt),k=key(m);m.seg=opens.filter(o=>o.slice(0,10)===d&&o<=k).length});
+  out.sort((a,b)=>{const da=dayOf(a.dt),db=dayOf(b.dt);if(da!==db)return da<db?-1:1;if(a.seg!==b.seg)return a.seg-b.seg;if(pr[a.kind]!==pr[b.kind])return pr[a.kind]-pr[b.kind];return key(a)<key(b)?-1:key(a)>key(b)?1:0});
+  const t=zeroT();let bal=0;
+  out.forEach(m=>{
+    const p=m.price||priceOn(dayOf(m.dt));m.p=p;
+    m.est=m.amount==null;if(m.est)m.amount=r2(m.qty*p);
+    m.open=bal;
+    m.delta=m.kind==='opening'?r2(m.qty-bal):['purchase','tin'].includes(m.kind)?m.qty:(FILLK.includes(m.kind)||m.kind==='tout')?-m.qty:0;
+    bal=r2(bal+m.delta);
+    addMove(t,m);const d=derive({...t});
+    Object.assign(m,{bal:d.stock,close:d.stock,compBalL:d.compBalL,compBalR:d.compBalR,persL:d.persL,persStock:d.persStock,compStock:d.compStock});
+  });
+  return out;
+}
+function stockSum(moves){const t=zeroT();moves.forEach(m=>addMove(t,m));Object.keys(t).forEach(k=>t[k]=r2(t[k]));derive(t);t.inL=r2(t.purchase+t.tin);t.outL=r2(t.filled+t.tout);return t}
+const movesBetween=(sid,from,to,all)=>(all||stockMoves(sid)).filter(m=>{const d=dayOf(m.dt);return(!from||d>=from)&&(!to||d<=to)});
+const stockOf=(sid,upto)=>stockSum(movesBetween(sid,'',upto));
+/* add site summaries together (personal funding is per site, so sum the site values) */
+function sumSites(list){const T={};['allocation','allocAmt','purchase','purchaseAmt','filled','filledAmt','compPurchL','compPurchR','compBalL','compBalR','persL','persR','stock','compStock','persStock','tin','tout','adj'].forEach(k=>T[k]=r2(list.reduce((s,t)=>s+(t[k]||0),0)));return T}
+function stState(v){return v>0.004?{t:'PLUS',sym:'+',c:'var(--g1)',bg:'var(--gl)'}:v<-0.004?{t:'MINUS',sym:'−',c:'var(--r)',bg:'var(--rl)'}:{t:'ZERO',sym:'0',c:'var(--m)',bg:'#eef1ef'}}
+function stBadge(v,big){const s=stState(v);return `<span class="badge" style="background:${s.bg};color:${s.c};${big?'font-size:12px;padding:4px 10px':''}">${s.t} ${s.sym}</span>`}
+const today=()=>dayOf(nowLocal());
+function dtFor(day){const n=nowLocal();return day===dayOf(n)?n:day+'T'+n.slice(11,16)}
+
+/* three-section summary block (company / own money / physical) */
+function summaryHTML(t,price){
+  const R=(l,L,A,cls='')=>`<tr class="${cls}"><td>${l}</td><td class="r">${L}</td><td class="r">${A}</td></tr>`;
+  return `<div class="sumsec sec-c"><div class="sh">🏢 Company Allocation</div><table class="tbl"><tr><th></th><th class="r">Litres</th><th class="r">Amount</th></tr>
+      ${R('Allocated by company',fmtL(t.allocation),fmtRs(t.allocAmt))}
+      ${R('Purchased from allocation',fmtL(t.compPurchL),fmtRs(t.compPurchR))}
+      ${R('<b>Company allocation balance</b><br><small>allocated − purchased</small>',sL(t.compBalL),sR(t.compBalR),'hl')}</table></div>
+    <div class="sumsec sec-p"><div class="sh">👤 My Own Money</div><table class="tbl"><tr><th></th><th class="r">Litres</th><th class="r">Amount</th></tr>
+      ${R('Personally funded diesel<br><small>purchased above allocation</small>',`<span style="color:${t.persL>0.004?'var(--r)':'var(--m)'};font-weight:700">${fmtL(t.persL)}</span>`,`<span style="color:${t.persR>0.004?'var(--r)':'var(--m)'};font-weight:700">${fmtRs(t.persR)}</span>`,'hl')}
+      ${R('Personally funded stock remaining',sL(t.persStock),'≈ '+tR(r2(t.persStock*price)))}</table></div>
+    <div class="sumsec sec-s"><div class="sh">🛢️ Physical Diesel Stock</div><table class="tbl"><tr><th></th><th class="r">Litres</th><th class="r">Amount</th></tr>
+      ${t.adj?R('Balance set / adjusted',sL(t.adj),''):''}
+      ${R('Purchased (total)',fmtL(t.purchase),fmtRs(t.purchaseAmt))}
+      ${R('Filled',fmtL(t.filled),fmtRs(t.filledAmt))}
+      ${t.tin||t.tout?R('Received / transferred out',`${fmtN(t.tin,2)} / ${fmtN(t.tout,2)} L`,''):''}
+      ${R('<b>Available physical stock</b>',sL(t.stock),'≈ '+tR(r2(t.stock*price)),'hl')}
+      ${R('<small>of which company-funded</small>',`<small>${tL(t.compStock)}</small>`,'')}
+      ${R('<small>of which own-money</small>',`<small>${tL(t.persStock)}</small>`,'')}</table></div>`;
+}
+/* Only retrieve the public price feed. No records or site details are sent. */
+function priceUrls(){
+  return ['https://raw.githubusercontent.com/bgmanu6-star/field-record/main/price.json','./price.json'];
+}
+function applyAuto(listKey,infoKey,o){
+  if(S[infoKey]?.date>o?.date)return false;
+  if(!o||!(+o.price>50&&+o.price<200)||!/^\d{4}-\d{2}-\d{2}$/.test(o.date||''))return false;
+  S[infoKey]={price:+o.price,date:o.date,source:o.source||'online',confirmed:!!o.confirmed,checked:Date.now()};
+  const L=S[listKey]||[];const exists=L.some(p=>p.from===o.date&&(!p.auto||Math.abs(p.price-o.price)<0.001));
+  if(!exists)S[listKey]=L.filter(p=>!(p.auto&&p.from===o.date)).concat([{price:+o.price,from:o.date,user:'Auto · '+(o.source||'online'),auto:true,at:Date.now()}]);
+  return !exists;
+}
+async function autoPrice(force){
+  const wantD=S.autoPrice!==false,wantP=S.autoPetrol!==false;
+  if((!wantD&&!wantP)||!navigator.onLine)return null;
+  if(!force&&localStorage.getItem(keyFor('priceChk'))===today()&&(S.autoInfo||S.autoPetrolInfo))return S.autoInfo;
+  for(const u of priceUrls()){
+    try{
+      const r=await fetch(u,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)continue;
+      const j=await r.json();
+      const dsl=j.diesel||(j.price?{price:j.price,date:j.date,source:j.source,confirmed:j.confirmed}:null);
+      let changed=false;
+      if(wantD&&applyAuto('priceHistory','autoInfo',dsl))changed=true;
+      if(wantP&&applyAuto('petrolHistory','autoPetrolInfo',j.petrol))changed=true;
+      if(!S.autoInfo&&!S.autoPetrolInfo)continue;
+      if((!wantD||S.autoInfo?.date===today())&&(!wantP||S.autoPetrolInfo?.date===today()))localStorage.setItem(keyFor('priceChk'),today());
+      S.dieselPrice=priceOn(today());S.petrolPrice=petrolOn(today());saveS();
+      if(changed&&/^#\/(stock|travel)/.test(location.hash||'')&&!$('#modal .bg'))route();
+      return S.autoInfo;
+    }catch(e){}
+  }
+  return null;
+}
+
+/* ---------- stock home: overall summary ---------- */
+let STQ='';
+function StockHome(){
+  autoPrice();
+  const pNow=priceOn(today());
+  const rows=activeSites().map((s,i)=>({s,i,t:stockOf(s.id)}));
+  const T=sumSites(rows.map(r=>r.t));const ai=S.autoInfo;
+  render(header('Diesel Stock','#/')+`<div class="wrap">
+    <div class="tiles">
+      <div class="tile" style="background:var(--gl)"><div class="ti" style="background:var(--g1)">🏢</div><div><span>Company balance</span><b>${sL(T.compBalL)}</b><small style="display:block">${sR(T.compBalR)}</small></div></div>
+      <div class="tile" style="background:var(--ol)"><div class="ti" style="background:var(--o)">👤</div><div><span>My own money</span><b style="color:${T.persL>0?'var(--r)':'inherit'}">${fmtN(T.persL,1)} L</b><small style="display:block;color:var(--m)">${fmtRs(T.persR)}</small></div></div>
+      <div class="tile" style="background:var(--bl)"><div class="ti" style="background:var(--b)">${I.fuel}</div><div><span>Filled</span><b>${fmtN(T.filled,1)} L</b><small style="display:block;color:var(--m)">${fmtRs(T.filledAmt)}</small></div></div>
+      <div class="tile" style="background:var(--tl)"><div class="ti" style="background:var(--tt)">${I.barrel}</div><div><span>Physical stock</span><b>${sL(T.stock)}</b><small style="display:block;color:var(--m)">≈ ${tR(r2(T.stock*pNow))}</small></div></div>
+    </div>
+    <div class="sec-t">Overall summary – all ${activeSites().length} sites</div>
+    ${summaryHTML(T,pNow)}
+    <div class="btns" style="margin:4px 0 10px"><button class="btn b-t" onclick="openTransfer()">${I.swap}Transfer</button><button class="btn b-g" onclick="location.hash='#/stockreport'">${I.hist}Monthly Report</button></div>
+    <button class="btn b-gr" style="width:100%;margin-bottom:10px" onclick="location.hash='#/stocktx'">${I.hist}All Transactions (all sites)</button>
+    <button class="rec" onclick="editPrice()" style="margin-bottom:8px"><span class="tg" style="background:var(--ol);color:#b65400">PRICE</span><span class="mid"><b>Diesel ${fmtRs(pNow)} / L today</b><small>${S.autoPrice===false?'Auto update OFF · manual price':ai?`Auto · Kanyakumari ${fmtD(ai.date)} · ${esc(ai.source)}`:'Default price · auto update on'}</small></span><span class="ar" style="width:18px;color:#9aa6a0">${I.chev}</span></button>
+    <button class="rec" onclick="stockSettings()" style="margin-bottom:12px"><span class="tg tg-stock">FILLED</span><span class="mid"><b>${autoFillOn()?'Also counting Diesel Filling entries':'Filled = entries made here only'}</b><small>Tap to change</small></span><span class="ar" style="width:18px;color:#9aa6a0">${I.chev}</span></button>
+    <div class="sec-t">Site-wise</div>
+    <input class="sel" id="stq" placeholder="Search site…" value="${esc(STQ)}" style="margin-bottom:6px">
+  </div>
+  <ul class="slist acc-t" id="stl">${rows.map(({s,i,t})=>`<li data-n="${esc(s.name.toLowerCase())}"><a href="#/stock/${s.id}"><span class="num">${i+1}</span><span class="nm"><b>${esc(s.name)}</b><small>Company ${tL(t.compBalL)} · Own ${fmtN(t.persL,1)} L · Filled ${fmtN(t.filled,1)} L</small></span><span style="text-align:right">${sL(t.stock)}<br><small style="color:var(--m)">stock</small></span></a></li>`).join('')}</ul>`,'home');
+  const f=()=>{STQ=$('#stq').value.trim().toLowerCase();$$('#stl li').forEach(li=>li.style.display=!STQ||li.dataset.n.includes(STQ)?'':'none')};
+  $('#stq').oninput=f;f();
+}
+function stockSettings(){
+  modal(`<h3>Filled diesel</h3>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-bottom:10px"><input type="radio" name="saf" value="0" ${autoFillOn()?'':'checked'} style="width:20px;height:20px;margin-top:2px"><span><b>Only “Filled” entries made here</b> (recommended)<br><small style="color:var(--m)">Stock is kept completely separate from the Diesel Filling module.</small></span></label>
+    <label style="display:flex;gap:10px;align-items:flex-start;font-size:14px"><input type="radio" name="saf" value="1" ${autoFillOn()?'checked':''} style="width:20px;height:20px;margin-top:2px"><span><b>Also count “Diesel Filled” from the Diesel Filling module</b><br><small style="color:var(--m)">Use this only if you do NOT enter the same fill again here — otherwise it is counted twice.</small></span></label>
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="safs">${I.save}Save</button></div>`);
+  $('#safs').onclick=async()=>{S.stockAutoFill=document.querySelector('[name=saf]:checked').value==='1';saveS();await saveSiteConfig();closeModal();toast('Saved');route()};
+}
+
+/* ---------- price ---------- */
+function editPrice(){
+  const h=(S.priceHistory||[]).slice().sort((a,b)=>a.from<b.from?1:a.from>b.from?-1:(b.at||0)-(a.at||0)).slice(0,60);const ai=S.autoInfo;
+  modal(`<h3>Diesel Price</h3>
+    <div class="calc" style="margin-top:0"><div class="l"><span>Today's price used</span><b>${fmtRs(priceOn(today()))} / L</b></div>
+      <div class="l"><span>Auto (Kanyakumari district)</span><b>${ai?`${fmtRs(ai.price)} · ${fmtD(ai.date)}`:'—'}</b></div>
+      ${ai?`<div class="hint" style="margin:2px 0 0">Source: ${esc(ai.source)}${ai.confirmed?' · confirmed by 2 sources':''}</div>`:''}
+      <div class="hint" style="margin:2px 0 0">Default price when nothing else is set: ₹100.80 / L</div></div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 6px"><input type="checkbox" id="pauto" ${S.autoPrice===false?'':'checked'} style="width:20px;height:20px"> Update price automatically every day</label>
+    <button class="btn b-gr" id="pchk" style="width:100%;margin-bottom:12px">${I.sync}Check today's price now</button>
+    <div class="sec-t">Manual price</div>
+    <div class="g2"><div class="setf"><label>Price (₹ / L)</label><input class="sel" id="pp" type="number" step="0.01" inputmode="decimal" value="${priceOn(today())}"></div>
+    <div class="setf"><label>Effective from</label><input class="sel" id="pd" type="date" value="${today()}"></div></div>
+    <div class="hint">A manual price for a date always wins over the auto price. Saved transactions keep their own price.</div>
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Close</button><button class="btn b-g" id="psave">${I.save}Save Manual Price</button></div>
+    <div class="sec-t mt">Price History</div>
+    <div class="scroll"><table class="tbl"><tr><th>From</th><th class="r">₹ / L</th><th>By</th></tr>${h.map(p=>`<tr><td>${fmtD(p.from)}</td><td class="r">${fmtN(p.price,2)}</td><td>${esc(p.user||'Default')}</td></tr>`).join('')}</table></div>`);
+  $('#pauto').onchange=e=>{S.autoPrice=e.target.checked;saveS();if(S.autoPrice)autoPrice(true).then(()=>editPrice());toast(S.autoPrice?'Auto price ON':'Auto price OFF')};
+  $('#pchk').onclick=async()=>{if(S.autoPrice===false)return toast('Turn on auto update first');$('#pchk').disabled=true;const r=await autoPrice(true);toast(r?`Kanyakumari: ${fmtRs(r.price)} (${fmtD(r.date)})`:'Could not get price');editPrice()};
+  $('#psave').onclick=async()=>{const p=+$('#pp').value,d=$('#pd').value;if(!(p>0))return toast('Enter a valid price');if(!d)return toast('Select a date');
+    S.priceHistory=(S.priceHistory||[]).filter(x=>!(x.from===d&&!x.auto)).concat([{price:r2(p),from:d,user:S.user||'Manual',at:Date.now()}]);S.dieselPrice=priceOn(today());saveS();await saveSiteConfig();closeModal();toast('Price saved');route()};
+}
+
+/* ---------- entry form: 4 tabs, each with Litres / Amount ₹ ---------- */
+function stockFormHTML(kind,val){
+  val=val||{};const day=val.day||today();
+  return `<div class="tabs" data-r="kinds">${TABS.map(k=>`<button data-kind="${k}" class="${k===kind?'on':''}">${SK[k].s}</button>`).join('')}</div>
+  <div class="hint" data-r="khint" style="margin:-4px 0 8px"></div>
+  <div class="calc" data-r="prev" style="margin:0 0 10px;padding:8px 12px"></div>
+  <div class="g2"><div class="field"><div class="lbl">Date</div><input class="inp sm" type="date" data-r="day" value="${day}" max="${today()}"></div>
+  <div class="field"><div class="lbl">Price ₹ / L</div><input class="inp sm" type="number" step="0.01" inputmode="decimal" data-r="price" value="${val.price??priceOn(day)}"></div></div>
+  <div class="tabs" style="margin-bottom:10px"><button data-mode="litres" class="${val.mode!=='amount'?'on':''}">Enter Litres</button><button data-mode="amount" class="${val.mode==='amount'?'on':''}">Enter Amount ₹</button></div>
+  <div class="field" data-r="qtybox"><div class="lbl" data-r="qtylbl">Litres</div><input class="inp" type="number" step="any" inputmode="decimal" data-r="qty" value="${val.qty??''}" placeholder="Litres"></div>
+  <div class="field" data-r="amtbox"><div class="lbl" data-r="amtlbl">Amount (₹)</div><input class="inp" type="number" step="any" inputmode="decimal" data-r="amount" value="${val.amount??''}" placeholder="Rupees"></div>
+  <div class="calc" data-r="calc"></div>
+  <div class="field"><div class="lbl">Remarks</div><input class="inp sm" data-r="remarks" value="${esc(val.remarks||'')}" placeholder="Optional"></div>`;
+}
+function bindStockForm(root,sid,rec,onDone){
+  const q=n=>root.querySelector(`[data-r="${n}"]`);
+  let kind=rec?(rec.data.kind==='usage'?'fill':rec.data.kind):'allocation',mode=rec?.data.mode==='amount'?'amount':'litres';
+  const before=()=>{
+    const all=stockMoves(sid);
+    if(rec){const i=all.findIndex(x=>x.r===rec);if(i>0)return derive(stockSum(all.slice(0,i)));if(i===0)return derive(stockSum([]))}
+    return stockSum(movesBetween(sid,'',q('day').value||today(),all));
+  };
+  function calc(){
+    const price=+q('price').value,useAmt=mode==='amount',bal=kind==='opening';
+    q('qtybox').style.display=useAmt?'none':'';q('amtbox').style.display=useAmt?'':'none';
+    q('qtylbl').textContent=bal?'New balance (L) — 0 or minus allowed':'Litres';
+    q('amtlbl').textContent=bal?'New balance value (₹) — 0 or minus allowed':'Amount (₹)';
+    q('khint').textContent=SK[kind].hint;
+    root.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('on',b.dataset.kind===kind));
+    root.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===mode));
+    const B=before();
+    q('prev').innerHTML=`<div class="l"><span>Physical stock now</span><b>${sL(B.stock)}</b></div><div class="l"><span>Company allocation balance</span><b>${sL(B.compBalL)}</b></div>`;
+    const qv=q('qty').value,av=q('amount').value;let qty,amt;
+    if(useAmt){amt=av===''?NaN:+av;qty=isNum(amt)&&price?r2(amt/price):NaN}else{qty=qv===''?NaN:+qv;amt=isNum(qty)&&price?r2(qty*price):NaN}
+    // preview the three balances after this entry
+    const A=B.allocation+(kind==='allocation'?qty||0:0),Aa=B.allocAmt+(kind==='allocation'?amt||0:0),P=B.purchase+(kind==='purchase'?qty||0:0),Pa=B.purchaseAmt+(kind==='purchase'?amt||0:0);
+    const stock=bal?(isNum(qty)?qty:B.stock):kind==='purchase'?B.stock+(qty||0):kind==='fill'?B.stock-(qty||0):B.stock;
+    q('calc').innerHTML=`<div class="l"><span>Litres</span><b>${isNum(qty)?fmtL(qty):'—'}</b></div><div class="l"><span>Amount</span><b>${isNum(amt)?fmtRs(amt):'—'}</b></div>
+      <div class="l tot"><span>After this entry</span><b></b></div>
+      <div class="l"><span>Physical stock</span><b>${sL(r2(stock))}</b></div>
+      <div class="l"><span>Company balance</span><b>${sL(r2(A-P))} · ${sR(r2(Aa-Pa))}</b></div>
+      ${P>A?`<div class="l"><span>Own money used</span><b style="color:var(--r)">${fmtL(r2(P-A))} · ${fmtRs(r2(Math.max(0,Pa-Aa)))}</b></div>`:''}`;
+    return {qty,amt,price};
+  }
+  root.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>{kind=b.dataset.kind;calc()});
+  root.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;calc()});
+  ['qty','amount','price'].forEach(n=>q(n).oninput=calc);
+  q('day').onchange=()=>{if(!rec)q('price').value=priceOn(q('day').value||today());calc()};
+  calc();
+  return async()=>{
+    const v=calc(),day=q('day').value;
+    if(!day)return toast('Select a date');
+    if(!(v.price>0))return toast('Enter price per litre');
+    if(kind==='opening'){if(!isNum(v.qty))return toast('Enter the balance (0 is allowed)')}
+    else if(!(v.qty>0))return toast(mode==='amount'?'Enter the amount':'Enter litres');
+    if(kind==='fill'){const avail=before().stock;if(v.qty>avail+0.004&&!confirm(`Filling ${v.qty} L is more than the stock (${fmtN(avail,2)} L). Save anyway? Stock will show MINUS.`))return}
+    const data={kind,qty:r2(v.qty),amount:r2(v.amt),price:r2(v.price),mode,remarks:q('remarks').value.trim()};
+    const site=siteById(sid);let r;
+    if(rec){r=rec;r.history=(r.history||[]).concat([{at:Date.now(),user:S.user,dt:r.dt,data:r.data}]);r.dt=dayOf(r.dt)===day?r.dt:dtFor(day);r.data=data;r.editedBy=S.user}
+    else r={id:uid(),type:'stock',site:sid,siteName:site.name,dt:dtFor(day),user:S.user,phone:S.phone,createdAt:Date.now(),deleted:false,data,src:{}};
+    await putRec(r);onDone(r);
+  };
+}
+
+/* ---------- transfer (physical stock only) ---------- */
+function openTransfer(fromSid,rec){
+  const d=rec?rec.data:{};fromSid=rec?rec.site:fromSid||'';
+  const opts=sel=>activeSites().map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');
+  modal(`<h3>${rec?'Edit':'Diesel Stock'} Transfer</h3>
+    <div class="setf"><label>From site</label><select class="sel" id="tf"><option value="">Select…</option>${opts(fromSid)}</select><div class="hint" id="tav"></div></div>
+    <div class="setf"><label>To site</label><select class="sel" id="tt"><option value="">Select…</option>${opts(d.to||'')}</select></div>
+    <div class="g2"><div class="setf"><label>Quantity (L)</label><input class="sel" id="tq" type="number" step="any" inputmode="decimal" value="${d.qty??''}"></div>
+    <div class="setf"><label>Date</label><input class="sel" id="td" type="date" max="${today()}" value="${rec?dayOf(rec.dt):today()}"></div></div>
+    <div class="setf"><label>Remarks</label><input class="sel" id="tr" value="${esc(d.remarks||'')}" placeholder="e.g. Emergency diesel requirement"></div>
+    <div class="err" id="terr"></div>
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-t" id="tsave">${I.swap}${rec?'Save':'Transfer'}</button></div>`);
+  const avail=()=>{const f=$('#tf').value;if(!f)return 0;let a=stockOf(f).stock;if(rec&&rec.site===f)a+=+rec.data.qty;return r2(a)};
+  const upd=()=>{const f=$('#tf').value;$('#tav').innerHTML=f?`Available stock: <b>${sL(avail())}</b>`:''};
+  $('#tf').onchange=upd;upd();
+  $('#tsave').onclick=async()=>{
+    const f=$('#tf').value,t=$('#tt').value,qty=r2(+$('#tq').value),day=$('#td').value;$('#terr').textContent='';
+    if(!f||!t)return $('#terr').textContent='Select both sites.';
+    if(f===t)return $('#terr').textContent='From and To site must be different.';
+    if(!(qty>0))return $('#terr').textContent='Enter quantity.';
+    const a=avail();if(qty>a)return $('#terr').textContent=`Not allowed: only ${fmtL(Math.max(0,a))} available at ${siteName(f)}.`;
+    const p=priceOn(day);const data={kind:'transfer',qty,to:t,toName:siteName(t),remarks:$('#tr').value.trim(),mode:'litres',price:p,amount:r2(qty*p)};
+    let r;
+    if(rec){r=rec;r.history=(r.history||[]).concat([{at:Date.now(),user:S.user,dt:r.dt,site:r.site,data:r.data}]);r.site=f;r.siteName=siteName(f);r.dt=dayOf(r.dt)===day?r.dt:dtFor(day);r.data=data;r.editedBy=S.user}
+    else r={id:uid(),type:'stock',site:f,siteName:siteName(f),dt:dtFor(day),user:S.user,phone:S.phone,createdAt:Date.now(),deleted:false,data,src:{}};
+    await putRec(r);closeModal();toast(`${fmtL(qty)} transferred ${siteName(f)} → ${siteName(t)}`);route();
+  };
+}
+
+/* ---------- transaction cards ---------- */
+const KL={allocation:'ALLOCATED',purchase:'PURCHASED',fill:'FILLED',usage:'FILLED',opening:'BALANCE',tin:'RECEIVED',tout:'TRANSFER OUT',filled:'FILLED (DG)'};
+const KC={allocation:'tg-diesel',purchase:'tg-request',fill:'tg-energy',usage:'tg-energy',opening:'tg-stock',tin:'tg-stock',tout:'tg-stock',filled:'tg-energy'};
+function txCard(m,showSite){
+  const eff=m.kind==='allocation'?0:m.delta;
+  const qtyTxt=m.kind==='opening'?`set to ${tL(m.qty)}`:m.kind==='allocation'?`${fmtN(m.qty,2)} L`:`${sgn(eff)}${fmtN(Math.abs(eff),2)} L`;
+  return `<div class="txc" data-mid="${m.r.id}" data-auto="${m.auto?1:''}">
+    <div class="txh"><b>${fmtD(m.dt)}</b><small>${m.dt.slice(11,16)}</small>${showSite?`<b style="color:var(--tt)">${esc(m.site)}</b>`:''}<span class="tg ${KC[m.kind]}">${KL[m.kind]}</span>${m.r.history?.length?'<small style="color:var(--y)">edited</small>':''}${m.auto?'<small>from Diesel Filling</small>':''}</div>
+    ${m.kind==='tin'?`<div class="hint" style="margin:0 0 4px">From ${esc(siteName(m.r.site))}</div>`:m.kind==='tout'?`<div class="hint" style="margin:0 0 4px">To ${esc(siteName(m.r.data.to))}</div>`:''}
+    ${m.r.data?.remarks&&!m.auto?`<div class="hint" style="margin:0 0 4px">“${esc(m.r.data.remarks)}”</div>`:''}
+    <div class="txg">
+      <div><span>Litres</span><b style="color:${m.kind==='allocation'?'var(--g1)':colr(eff)}">${qtyTxt}</b></div>
+      <div><span>Amount</span><b>${m.est?'≈ ':''}${fmtRs(m.amount)}</b><small>@ ${fmtN(m.p,2)}/L</small></div>
+      <div><span>Stock balance</span><b>${sL(m.bal)}</b></div>
+      <div><span>Company balance</span><b>${sL(m.compBalL)}</b><small>${sR(m.compBalR)}</small></div>
+      ${m.persL>0.004?`<div style="grid-column:1/3"><span>Own money so far</span><b style="color:var(--r)">${fmtL(m.persL)}</b></div>`:''}
+    </div></div>`;
+}
+function bindTx(){$$('.txc[data-mid]').forEach(el=>el.onclick=()=>el.dataset.auto?recDetail(el.dataset.mid):stockDetail(el.dataset.mid))}
+function txFilters(F,withSite){
+  return `<div class="filters">${withSite?`<select class="sel" id="fs" style="grid-column:1/3"><option value="">All sites</option>${activeSites().map(s=>`<option value="${s.id}" ${F.site===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>`:''}
+    <select class="sel" id="fk" style="grid-column:1/3"><option value="">All transaction types</option>${[['allocation','Allocated'],['purchase','Purchased'],['fill','Filled'],['opening','Balance'],['tin','Received'],['tout','Transferred out']].map(([k,l])=>`<option value="${k}" ${F.kind===k?'selected':''}>${l}</option>`).join('')}</select>
+    <input class="sel" type="date" id="ff" value="${F.from}" title="From date"><input class="sel" type="date" id="ft" value="${F.to}" title="To date"></div>`;
+}
+const kindMatch=(k,f)=>!f||k===f||(f==='fill'&&FILLK.includes(k));
+function inOutBoxes(F){
+  return `<div class="g2" style="margin-bottom:10px">
+    <div class="cbox c"><h4>DIESEL IN</h4><div class="d" style="color:var(--g1);margin:2px 0 0">+${fmtN(F.inL,2)} L</div><small style="color:var(--m)">Purchased ${fmtRs(F.purchaseAmt)}</small></div>
+    <div class="cbox" style="background:var(--rl);border:1px solid #f3c2bd"><h4 style="color:var(--r)">DIESEL OUT</h4><div class="d" style="color:var(--r);margin:2px 0 0">−${fmtN(F.outL,2)} L</div><small style="color:var(--m)">Filled ${fmtRs(F.filledAmt)}</small></div></div>`;
+}
+
+/* ---------- site stock page ---------- */
+const STF={kind:'',from:'',to:'',newest:true};
+function StockSite(sid){
+  const site=siteById(sid);if(!site)return StockHome();
+  autoPrice();
+  const all=stockMoves(sid),t=stockSum(all),pNow=priceOn(today());
+  let list=all.filter(m=>kindMatch(m.kind,STF.kind)&&(!STF.from||dayOf(m.dt)>=STF.from)&&(!STF.to||dayOf(m.dt)<=STF.to));
+  const F=stockSum(list);if(STF.newest)list=list.slice().reverse();
+  render(header('Stock - '+site.name,'#/stock')+`<div class="wrap">
+    <div class="g2" style="margin-bottom:12px">
+      <div class="bigv" style="background:${stState(t.stock).bg};margin:0;padding:12px"><div style="font-size:11.5px;color:var(--m)">Physical stock</div><b style="font-size:26px;color:${colr(t.stock)}">${tL(t.stock)}</b><div style="font-size:12px;color:var(--m)">≈ ${tR(r2(t.stock*pNow))}</div></div>
+      <div class="bigv" style="background:${stState(t.compBalL).bg};margin:0;padding:12px"><div style="font-size:11.5px;color:var(--m)">Company balance</div><b style="font-size:26px;color:${colr(t.compBalL)}">${tL(t.compBalL)}</b><div style="font-size:12px;color:${colr(t.compBalR)}">${tR(t.compBalR)}</div></div></div>
+    ${summaryHTML(t,pNow)}
+    <div class="btns" style="margin:4px 0 14px"><button class="btn b-gr" onclick="dailyReport('${sid}')">${I.hist}Daily Report</button><button class="btn b-t" onclick="openTransfer('${sid}')">${I.swap}Transfer</button></div>
+    <div class="card" id="sform"><h3>New Entry</h3>${stockFormHTML(all.length?'allocation':'opening')}<button class="btn b-g" id="ssave" style="width:100%">${I.save}Save Entry</button></div>
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px"><div class="sec-t" style="margin:0">All Transactions (${list.length})</div><button class="btn b-gr" id="ford" style="flex:none;padding:7px 12px;font-size:12.5px">${STF.newest?'Newest first ↓':'Oldest first ↑'}</button></div>
+    ${txFilters(STF,false)}
+    ${list.length?inOutBoxes(F)+list.map(m=>txCard(m,false)).join('')+'<div class="hint">“≈” = value at the diesel price of that date. Tap a transaction to edit.</div>':'<div class="empty">No transactions yet. Start with a Balance entry (0 is fine), then add Allocated / Purchased / Filled.</div>'}
+  </div>`,'home');
+  $('#ssave').onclick=bindStockForm($('#sform'),sid,null,r=>{toast(SK[r.data.kind].l+' saved');StockSite(sid)});
+  const rf=()=>{STF.kind=$('#fk').value;STF.from=$('#ff').value;STF.to=$('#ft').value;StockSite(sid)};
+  ['#fk','#ff','#ft'].forEach(x=>$(x).onchange=rf);
+  $('#ford').onclick=()=>{STF.newest=!STF.newest;StockSite(sid)};
+  bindTx();
+}
+
+/* ---------- all transactions, all sites ---------- */
+const ATF={site:'',kind:'',from:'',to:''};
+function StockAllTx(){
+  if(!ATF.from&&!ATF.to)ATF.from=today().slice(0,7)+'-01';
+  const sites=ATF.site?[siteById(ATF.site)].filter(Boolean):activeSites();
+  let list=[];sites.forEach(s=>stockMoves(s.id).forEach(m=>{m.site=s.name;list.push(m)}));
+  list=list.filter(m=>kindMatch(m.kind,ATF.kind)&&(!ATF.from||dayOf(m.dt)>=ATF.from)&&(!ATF.to||dayOf(m.dt)<=ATF.to));
+  const F=stockSum(list);
+  list.sort((a,b)=>a.dt<b.dt?1:a.dt>b.dt?-1:0);
+  render(header('All Transactions','#/stock')+`<div class="wrap">
+    ${txFilters(ATF,true)}
+    ${list.length?inOutBoxes(F)+`<div class="hint" style="margin:-4px 0 10px">${list.length} transaction(s) · Stock and company balance are running balances of each site.</div>`+list.slice(0,400).map(m=>txCard(m,true)).join(''):'<div class="empty">No transactions for this filter.</div>'}
+  </div>`,'home');
+  const rf=()=>{ATF.site=$('#fs').value;ATF.kind=$('#fk').value;ATF.from=$('#ff').value;ATF.to=$('#ft').value;StockAllTx()};
+  ['#fs','#fk','#ff','#ft'].forEach(x=>$(x).onchange=rf);
+  bindTx();
+}
+
+function stockDetail(id){
+  const r=RECS.find(x=>x.id===id);if(!r)return;const d=r.data;
+  const kindL=d.kind==='transfer'?'Transfer':SK[d.kind].l;const hist=(r.history||[]).slice().reverse();
+  modal(`<h3>${kindL} · ${esc(siteName(r.site))}</h3>
+    <div class="dl"><span>Date</span><b>${fmtDT(r.dt)}</b>${d.kind==='transfer'?`<span>From → To</span><b>${esc(siteName(r.site))} → ${esc(siteName(d.to))}</b>`:''}
+    <span>${d.kind==='opening'?'Balance set to':'Litres'}</span><b>${d.kind==='opening'?sL(d.qty):fmtL(d.qty)}</b>
+    ${isNum(d.amount)?`<span>Amount</span><b>${fmtRs(d.amount)}</b><span>Price</span><b>${fmtRs(d.price)} / L</b><span>Entered as</span><b>${d.mode==='amount'?'Rupees':'Litres'}</b>`:''}
+    <span>Remarks</span><b>${esc(d.remarks||'—')}</b><span>Entered by</span><b>${esc(r.user||'—')}</b>${r.editedBy?`<span>Last edited by</span><b>${esc(r.editedBy)}</b>`:''}</div>
+    ${hist.length?`<div class="sec-t">Edit history</div><div class="scroll"><table class="tbl"><tr><th>Changed</th><th>Before</th></tr>${hist.map(h=>`<tr><td>${new Date(h.at).toLocaleString('en-IN',{dateStyle:'short',timeStyle:'short'})}<br><small>${esc(h.user||'')}</small></td><td>${fmtD(h.dt)} · ${fmtL(h.data.qty)}${isNum(h.data.amount)?' · '+fmtRs(h.data.amount):''}${h.data.to?' → '+esc(siteName(h.data.to)):''}</td></tr>`).join('')}</table></div>`:''}
+    <div class="btns"><button class="btn b-r" id="sdel">Delete</button><button class="btn b-b" id="sedit">${I.edit}Edit</button><button class="btn b-gr" onclick="closeModal()">Close</button></div>`);
+  $('#sdel').onclick=async()=>{if(!confirm('Delete this stock entry? Balances will be recalculated.'))return;r.history=(r.history||[]).concat([{at:Date.now(),user:S.user,dt:r.dt,data:r.data,deleted:true}]);r.deleted=true;await putRec(r);closeModal();toast('Entry deleted');route()};
+  $('#sedit').onclick=()=>{
+    if(d.kind==='transfer')return openTransfer(null,r);
+    const k=d.kind==='usage'?'fill':d.kind;
+    modal(`<h3>Edit ${SK[k].l}</h3><div id="eform">${stockFormHTML(k,{day:dayOf(r.dt),qty:d.qty,amount:d.amount,price:isNum(d.price)?d.price:priceOn(dayOf(r.dt)),mode:d.mode,remarks:d.remarks})}</div>
+      <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="esave">${I.save}Save Changes</button></div>`);
+    $('#esave').onclick=bindStockForm($('#eform'),r.site,r,()=>{closeModal();toast('Entry updated (history kept)');route()});
+  };
+}
+
+/* ---------- daily report ---------- */
+function dailyRows(sid,day){const all=stockMoves(sid);return {dm:stockSum(movesBetween(sid,day,day,all)),cum:stockSum(movesBetween(sid,'',day,all)),open:stockSum(movesBetween(sid,'',addDays(day,-1),all)).stock,p:priceOn(day)}}
+function dailyText(sid,day){
+  const {dm,cum,open}=dailyRows(sid,day);
+  return [`DIESEL STOCK REPORT`,`SITE: ${siteName(sid).toUpperCase()}`,`DATE: ${fmtD(day).replace(/\//g,'-')}`,'',
+    `Opening stock: ${tL(open)}`,`Allocated: ${fmtL(dm.allocation)} (${fmtRs(dm.allocAmt)})`,`Purchased: ${fmtL(dm.purchase)} (${fmtRs(dm.purchaseAmt)})`,`Filled: ${fmtL(dm.filled)} (${fmtRs(dm.filledAmt)})`,
+    ...(dm.tin?[`Received: ${fmtL(dm.tin)}`]:[]),...(dm.tout?[`Transferred out: ${fmtL(dm.tout)}`]:[]),`Closing stock: ${tL(cum.stock)} (${stState(cum.stock).t})`,'',
+    `TILL DATE`,`Company allocated: ${fmtL(cum.allocation)} (${fmtRs(cum.allocAmt)})`,`Purchased: ${fmtL(cum.purchase)} (${fmtRs(cum.purchaseAmt)})`,`Filled: ${fmtL(cum.filled)} (${fmtRs(cum.filledAmt)})`,
+    `Company allocation balance: ${tL(cum.compBalL)} (${tR(cum.compBalR)})`,`Own money (above allocation): ${fmtL(cum.persL)} (${fmtRs(cum.persR)})`,`Physical stock: ${tL(cum.stock)}`].join('\n');
+}
+function dailyReport(sid,day){
+  day=day||today();const {dm,cum,open,p}=dailyRows(sid,day);
+  const R=(l,L,A)=>`<tr><td>${l}</td><td class="r">${L}</td><td class="r">${A}</td></tr>`;
+  modal(`<h3>Daily Stock Report</h3>
+    <div class="row" style="margin-bottom:10px"><select class="sel" id="drs">${activeSites().map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.name)}</option>`).join('')}</select><input class="sel" type="date" id="drd" value="${day}" max="${today()}" style="max-width:150px"></div>
+    <div class="sec-t" style="margin-bottom:6px">On ${fmtD(day)}</div>
+    <div class="scroll"><table class="tbl"><tr><th></th><th class="r">Litres</th><th class="r">Amount</th></tr>
+      ${R('Opening stock',sL(open),'≈ '+tR(r2(open*p)))}${R('Allocated',fmtL(dm.allocation),fmtRs(dm.allocAmt))}${R('Purchased',fmtL(dm.purchase),fmtRs(dm.purchaseAmt))}${R('Filled',fmtL(dm.filled),fmtRs(dm.filledAmt))}
+      ${dm.tin?R('Received',fmtL(dm.tin),''):''}${dm.tout?R('Transferred out',fmtL(dm.tout),''):''}
+      <tr style="background:${stState(cum.stock).bg}"><td><b>Closing stock</b></td><td class="r">${sL(cum.stock)}</td><td class="r">≈ ${tR(r2(cum.stock*p))}</td></tr></table></div>
+    <div class="sec-t" style="margin-bottom:6px">Till date</div>
+    ${summaryHTML(cum,p)}
+    <div class="btns"><button class="btn b-gr" id="drc">${I.copy}Copy</button><button class="btn b-wa" id="drw">${I.wa}WhatsApp</button><button class="btn b-gr" onclick="closeModal()">Close</button></div>`);
+  $('#drs').onchange=()=>dailyReport($('#drs').value,$('#drd').value);
+  $('#drd').onchange=()=>dailyReport($('#drs').value,$('#drd').value||today());
+  const txt=()=>dailyText($('#drs').value,$('#drd').value);
+  $('#drc').onclick=async()=>{try{await navigator.clipboard.writeText(txt());toast('Report copied')}catch(e){toast('Copy failed')}};
+  $('#drw').onclick=()=>window.open(`https://wa.me/${(siteCfg(sid).wa||'').replace(/\D/g,'')}?text=${encodeURIComponent(txt())}`,'_blank');
+}
+
+/* ---------- monthly report ---------- */
+const MR={month:'',site:''};
+function monthRange(m){const [y,mo]=m.split('-').map(Number);const last=new Date(y,mo,0).getDate();return [`${m}-01`,`${m}-${pad(last)}`,last]}
+function monthSite(sid,m){const [a,b]=monthRange(m);const all=stockMoves(sid);const t=stockSum(movesBetween(sid,a,b,all));const c=stockSum(movesBetween(sid,'',b,all));
+  t.open=stockSum(movesBetween(sid,'',addDays(a,-1),all)).stock;t.close=c.stock;t.closeComp=c.compStock;t.closePers=c.persStock;t.cumCompBalL=c.compBalL;t.cumCompBalR=c.compBalR;return t}
+function StockReport(){
+  MR.month=MR.month||today().slice(0,7);
+  const [a,b,days]=monthRange(MR.month);const isCur=MR.month===today().slice(0,7);const dCount=isCur?+today().slice(8,10):days;const p=priceOn(isCur?today():b);
+  const sites=MR.site?[siteById(MR.site)].filter(Boolean):activeSites();
+  const rows=sites.map(s=>({s,t:monthSite(s.id,MR.month)}));
+  const T=sumSites(rows.map(r=>r.t));['open','close','closeComp','closePers'].forEach(k=>T[k]=r2(rows.reduce((x,r)=>x+(r.t[k]||0),0)));
+  const pct=(x,y)=>y>0?fmtN(x/y*100,1)+'%':'—';
+  const R=(l,L,A,cls='')=>`<tr class="${cls}"><td>${l}</td><td class="r">${L}</td><td class="r">${A}</td></tr>`;
+  render(header('Monthly Stock Report','#/stock')+`<div class="wrap">
+    <div class="filters"><input class="sel" type="month" id="mrm" value="${MR.month}"><select class="sel" id="mrs"><option value="">All ${activeSites().length} sites</option>${activeSites().map(s=>`<option value="${s.id}" ${MR.site===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select></div>
+    <div class="sec-t">${MR.site?esc(siteName(MR.site)):'All sites'} · ${new Date(a+'T00:00').toLocaleString('en-IN',{month:'long',year:'numeric'})}</div>
+    <div class="sumsec sec-c"><div class="sh">Month summary</div><table class="tbl"><tr><th></th><th class="r">Litres</th><th class="r">Amount</th></tr>
+      ${R('Total company allocation',fmtL(T.allocation),fmtRs(T.allocAmt))}
+      ${R('Total purchased',fmtL(T.purchase),fmtRs(T.purchaseAmt))}
+      ${R('Total diesel filled',fmtL(T.filled),fmtRs(T.filledAmt))}
+      ${R('<b>Remaining company balance</b><br><small>allocated − purchased</small>',sL(T.compBalL),sR(T.compBalR),'hl')}
+      ${R('<b>Personally funded (own money)</b>',`<span style="color:${T.persL>0?'var(--r)':'var(--m)'};font-weight:700">${fmtL(T.persL)}</span>`,`<span style="color:${T.persR>0?'var(--r)':'var(--m)'};font-weight:700">${fmtRs(T.persR)}</span>`,'hl')}
+      ${R('Physical stock – month start',sL(T.open),'≈ '+tR(r2(T.open*p)))}
+      ${R('<b>Physical stock – month end</b>',sL(T.close),'≈ '+tR(r2(T.close*p)),'hl')}
+      ${R('<small>of which company-funded / own-money</small>',`<small>${tL(T.closeComp)} / ${tL(T.closePers)}</small>`,'')}</table></div>
+    <div class="card"><h3>Analysis</h3><div class="dl" style="margin:0">
+      <span>Daily average filled</span><b>${fmtN(T.filled/dCount,2)} L/day</b>
+      <span>Allocation used for purchase</span><b>${pct(T.compPurchL,T.allocation)}</b>
+      <span>Filled vs purchased</span><b>${pct(T.filled,T.purchase)}</b>
+      <span>Own money spent</span><b style="color:${T.persR>0?'var(--r)':'inherit'}">${fmtRs(T.persR)}</b></div></div>
+    ${MR.site?'':`<div class="sec-t">Site-wise (${fmtD(a)} – ${fmtD(b)})</div>
+    <div class="scroll"><table class="tbl"><tr><th>Site</th><th class="r">Alloc</th><th class="r">Purch</th><th class="r">Filled</th><th class="r">Co. bal</th><th class="r">Own</th><th class="r">Stock</th></tr>
+      ${rows.map(({s,t})=>`<tr onclick="MR.site='${s.id}';StockReport()" style="cursor:pointer"><td>${esc(s.name)}</td><td class="r">${fmtN(t.allocation,1)}</td><td class="r">${fmtN(t.purchase,1)}</td><td class="r">${fmtN(t.filled,1)}</td><td class="r" style="color:${colr(t.compBalL)};font-weight:700">${sgn(t.compBalL)}${fmtN(Math.abs(t.compBalL),1)}</td><td class="r" style="color:${t.persL>0?'var(--r)':'inherit'}">${fmtN(t.persL,1)}</td><td class="r" style="color:${colr(t.close)};font-weight:700">${sgn(t.close)}${fmtN(Math.abs(t.close),1)}</td></tr>`).join('')}
+      <tr style="font-weight:800;background:var(--gl)"><td>TOTAL L</td><td class="r">${fmtN(T.allocation,1)}</td><td class="r">${fmtN(T.purchase,1)}</td><td class="r">${fmtN(T.filled,1)}</td><td class="r" style="color:${colr(T.compBalL)}">${sgn(T.compBalL)}${fmtN(Math.abs(T.compBalL),1)}</td><td class="r">${fmtN(T.persL,1)}</td><td class="r" style="color:${colr(T.close)}">${sgn(T.close)}${fmtN(Math.abs(T.close),1)}</td></tr>
+      <tr style="font-weight:700;background:var(--gl);font-size:11.5px"><td>TOTAL ₹</td><td class="r">${fmtN(T.allocAmt,0)}</td><td class="r">${fmtN(T.purchaseAmt,0)}</td><td class="r">${fmtN(T.filledAmt,0)}</td><td class="r" style="color:${colr(T.compBalR)}">${sgn(T.compBalR)}${fmtN(Math.abs(T.compBalR),0)}</td><td class="r">${fmtN(T.persR,0)}</td><td class="r">${fmtN(T.close*p,0)}</td></tr></table></div>
+    <div class="hint" style="margin:-6px 0 12px">Tap a site for its own report.</div>`}
+    ${MR.site?`<button class="btn b-gr" style="width:100%;margin-bottom:10px" onclick="location.hash='#/stock/${MR.site}'">Open ${esc(siteName(MR.site))} transactions</button>`:''}
+    <div class="btns"><button class="btn b-gr" id="mrc">${I.copy}Copy</button><button class="btn b-wa" id="mrw">${I.wa}WhatsApp</button><button class="btn b-g" onclick="exportExcel()">${I.xls}Excel</button></div>
+  </div>`,'home');
+  $('#mrm').onchange=e=>{MR.month=e.target.value||today().slice(0,7);StockReport()};
+  $('#mrs').onchange=e=>{MR.site=e.target.value;StockReport()};
+  const txt=()=>[`MONTHLY DIESEL STOCK REPORT`,`${MR.site?'SITE: '+siteName(MR.site).toUpperCase():'ALL SITES'}`,`MONTH: ${fmtD(a).slice(3)}`,'',
+    `Total company allocation: ${fmtL(T.allocation)} (${fmtRs(T.allocAmt)})`,`Total purchased: ${fmtL(T.purchase)} (${fmtRs(T.purchaseAmt)})`,`Total diesel filled: ${fmtL(T.filled)} (${fmtRs(T.filledAmt)})`,
+    `Remaining company balance: ${tL(T.compBalL)} (${tR(T.compBalR)})`,`Personally funded: ${fmtL(T.persL)} (${fmtRs(T.persR)})`,`Physical stock (month end): ${tL(T.close)}`,
+    ...(MR.site?[]:['','Site-wise company balance / own money / stock:',...rows.map(({s,t})=>`${s.name}: ${tL(t.compBalL)} / ${fmtN(t.persL,1)} L / ${tL(t.close)}`)])].join('\n');
+  $('#mrc').onclick=async()=>{try{await navigator.clipboard.writeText(txt());toast('Report copied')}catch(e){toast('Copy failed')}};
+  $('#mrw').onclick=()=>window.open(`https://wa.me/?text=${encodeURIComponent(txt())}`,'_blank');
+}
+
+/* ================= TRAVEL & FUEL (scooter) ================= */
+/* km from Google Maps Timeline export + manual entries; petrol fill-ups; estimated vs real mileage.
+   Records: type 'travel' kind 'timeline' (one per day, id tl-YYYY-MM-DD) | kind 'manual'
+            type 'fuel'   (petrol fill-up)                                                     */
+const TV_DEFAULT_TYPES=['motorcycling','in passenger vehicle','in vehicle','driving','in two wheeler','unknown'];
+function travelCfg(){const t=S.travel||{};return {mileage:isNum(t.mileage)&&+t.mileage>0?+t.mileage:45,vehicle:t.vehicle||'Scooter',types:Array.isArray(t.types)?t.types:TV_DEFAULT_TYPES.slice()}}
+function petrolOn(day){const h=(S.petrolHistory||[]).filter(p=>p.from<=day).sort((a,b)=>a.from<b.from?-1:a.from>b.from?1:((a.auto?0:1)-(b.auto?0:1))||((a.at||0)-(b.at||0)));return h.length?+h[h.length-1].price:+(S.petrolPrice||108.68)}
+const tvRecs=()=>live().filter(r=>r.type==='travel');
+const fuelRecs=()=>live().filter(r=>r.type==='fuel').sort((a,b)=>a.dt<b.dt?-1:a.dt>b.dt?1:0);
+const normType=t=>String(t||'unknown').toLowerCase().replace(/_/g,' ').replace(/\s+/g,' ').trim();
+const typeLabel=t=>t.replace(/\b\w/g,c=>c.toUpperCase());
+function kmOfDay(day,recs){
+  recs=recs||tvRecs();const types=travelCfg().types;let tl=0,man=0;const trips=[];
+  recs.forEach(r=>{if(r.data.day!==day)return;
+    if(r.data.kind==='timeline')(r.data.trips||[]).forEach((t,i)=>{const inc=types.includes(t.type)&&!t.x;if(inc)tl+=t.km;trips.push({...t,inc,rec:r,i})});
+    else{man+=+r.data.km||0}});
+  return {tl:r2(tl),man:r2(man),km:r2(tl+man),trips};
+}
+function travelDays(from,to){
+  const recs=tvRecs(),days={};
+  recs.forEach(r=>{const d=r.data.day;if(d>=from&&d<=to)days[d]=1});
+  fuelRecs().forEach(r=>{const d=dayOf(r.dt);if(d>=from&&d<=to)days[d]=1});
+  const mil=travelCfg().mileage;
+  return Object.keys(days).sort().map(d=>{const k=kmOfDay(d,recs);const L=r2(k.km/mil),p=petrolOn(d);
+    const fills=fuelRecs().filter(f=>dayOf(f.dt)===d);
+    return {day:d,...k,estL:L,estR:r2(L*p),price:p,fillL:r2(fills.reduce((s,f)=>s+(+f.data.litres||0),0)),fillR:r2(fills.reduce((s,f)=>s+(+f.data.amount||0),0))}});
+}
+/* real mileage between fill-ups: full-tank method with odometer, else approx from recorded km */
+function realMileage(){
+  const fills=fuelRecs();const out=[];
+  let last=null,litresSince=0;
+  fills.forEach(f=>{
+    const d=f.data;
+    if(last){litresSince+=+d.litres||0}
+    if(d.full!==false){
+      if(last){
+        const L=litresSince;let km=null,how='';
+        if(isNum(d.odo)&&isNum(last.data.odo)&&+d.odo>+last.data.odo){km=r2(+d.odo-+last.data.odo);how='odometer'}
+        else{let s=0;const a=dayOf(last.dt),b=dayOf(f.dt);let x=a;while(x<b){s+=kmOfDay(x).km;x=addDays(x,1)}if(s>0){km=r2(s);how='timeline / manual km'}}
+        if(km&&L>0)out.push({id:f.id,from:last.dt,to:f.dt,km,litres:r2(L),mileage:r2(km/L),how});
+      }
+      last=f;litresSince=0;
+    }
+  });
+  return out;
+}
+
+/* ---------- page ---------- */
+const TV={month:''};
+function TravelPage(){
+  autoPrice();
+  TV.month=TV.month||today().slice(0,7);
+  const [a,b]=monthRange(TV.month);const cfg=travelCfg();
+  const days=travelDays(a,b);
+  const T=days.reduce((s,d)=>{['km','tl','man','estL','estR','fillL','fillR'].forEach(k=>s[k]=r2((s[k]||0)+d[k]));return s},{});
+  const RM=realMileage();const rmMonth=RM.filter(x=>dayOf(x.to)>=a&&dayOf(x.to)<=b);
+  const avgReal=(arr)=>{const km=arr.reduce((s,x)=>s+x.km,0),L=arr.reduce((s,x)=>s+x.litres,0);return L>0?r2(km/L):null};
+  const realM=avgReal(rmMonth)??avgReal(RM);
+  const lastImp=tvRecs().filter(r=>r.data.kind==='timeline').map(r=>r.data.day).sort().pop();
+  const pi=S.autoPetrolInfo;
+  const fills=fuelRecs().filter(f=>dayOf(f.dt)>=a&&dayOf(f.dt)<=b).reverse();
+  render(header('Travel & Fuel','#/')+`<div class="wrap">
+    <div class="filters" style="grid-template-columns:1fr"><input class="sel" type="month" id="tvm" value="${TV.month}"></div>
+    <div class="tiles">
+      <div class="tile" style="background:var(--pl)"><div class="ti" style="background:var(--pp)">${I.scooter}</div><div><span>Distance</span><b>${fmtN(T.km||0,1)} km</b><small style="display:block;color:var(--m)">${days.filter(d=>d.km>0).length} travel days</small></div></div>
+      <div class="tile" style="background:var(--ol)"><div class="ti" style="background:var(--o)">${I.fuel}</div><div><span>Petrol used (est.)</span><b>${fmtN(T.estL||0,2)} L</b><small style="display:block;color:var(--m)">${fmtRs(T.estR||0)}</small></div></div>
+      <div class="tile" style="background:var(--gl)"><div class="ti" style="background:var(--g1)">₹</div><div><span>Petrol filled</span><b>${fmtN(T.fillL||0,2)} L</b><small style="display:block;color:var(--m)">${fmtRs(T.fillR||0)}</small></div></div>
+      <div class="tile" style="background:var(--bl)"><div class="ti" style="background:var(--b)">${I.clock}</div><div><span>Real mileage</span><b>${realM?fmtN(realM,1)+' km/l':'—'}</b><small style="display:block;color:var(--m)">set: ${fmtN(cfg.mileage,1)} km/l</small></div></div>
+    </div>
+    <button class="rec" onclick="editPetrol()" style="margin-bottom:8px"><span class="tg" style="background:var(--ol);color:#b65400">PETROL</span><span class="mid"><b>${fmtRs(petrolOn(today()))} / L today</b><small>${S.autoPetrol===false?'Auto update OFF · manual price':pi?`Auto · Kanyakumari ${fmtD(pi.date)} · ${esc(pi.source)}`:'Auto update on · waiting for price'}</small></span><span class="ar" style="width:18px;color:#9aa6a0">${I.chev}</span></button>
+    <button class="rec" onclick="editMileage()" style="margin-bottom:12px"><span class="tg" style="background:var(--pl);color:var(--pp)">MILEAGE</span><span class="mid"><b>${esc(cfg.vehicle)} · ${fmtN(cfg.mileage,1)} km/l</b><small>Tap to change mileage and which Timeline trips count</small></span><span class="ar" style="width:18px;color:#9aa6a0">${I.chev}</span></button>
+    <div class="btns" style="margin:0 0 8px"><button class="btn b-p" onclick="importTimeline()">${I.upload}Import Timeline</button></div>
+    <div class="hint" style="margin:-2px 0 10px;text-align:center">${lastImp?`Timeline imported up to <b>${fmtD(lastImp)}</b>`:'No Timeline imported yet'} · <a href="javascript:timelineHelp()">How to export on iPhone</a></div>
+    <div class="btns" style="margin:0 0 14px"><button class="btn b-gr" onclick="addKm()">+ Add km</button><button class="btn b-g" onclick="addFill()">${I.fuel}Petrol fill-up</button></div>
+    <div class="sec-t">Day-wise (${new Date(a+'T00:00').toLocaleString('en-IN',{month:'long',year:'numeric'})})</div>
+    ${days.length?`<div class="scroll"><table class="tbl"><tr><th>Date</th><th class="r">Km</th><th class="r">Est. L</th><th class="r">Est. ₹</th><th class="r">Filled</th></tr>
+      ${days.slice().reverse().map(d=>`<tr data-day="${d.day}" style="cursor:pointer"><td>${fmtD(d.day).slice(0,5)}<br><small style="color:var(--m)">${d.man&&d.tl?'timeline+manual':d.man?'manual':d.tl?'timeline':''}</small></td><td class="r"><b>${fmtN(d.km,1)}</b></td><td class="r">${fmtN(d.estL,2)}</td><td class="r">${fmtRs(d.estR)}</td><td class="r">${d.fillL?`${fmtN(d.fillL,2)} L<br><small>${fmtRs(d.fillR)}</small>`:'—'}</td></tr>`).join('')}
+      <tr style="font-weight:800;background:var(--gl)"><td>TOTAL</td><td class="r">${fmtN(T.km,1)}</td><td class="r">${fmtN(T.estL,2)}</td><td class="r">${fmtRs(T.estR)}</td><td class="r">${fmtN(T.fillL,2)} L<br><small>${fmtRs(T.fillR)}</small></td></tr></table></div>
+      <div class="hint" style="margin:-6px 0 12px">Est. petrol = km ÷ ${fmtN(cfg.mileage,1)} km/l × that day's petrol price. Tap a day for its trips.</div>`:'<div class="empty">No travel or fill-ups this month.<br>Import your Timeline or add km manually.</div>'}
+    <div class="sec-t">Petrol fill-ups</div>
+    ${fills.length?fills.map(f=>{const d=f.data,m=RM.find(x=>x.id===f.id);return `<button class="rec" data-fill="${f.id}"><span class="tg tg-request">FILL</span><span class="mid"><b>${fmtN(d.litres,2)} L · ${fmtRs(d.amount)}</b><small>${fmtD(f.dt)} · ${fmtRs(d.price)}/L${isNum(d.odo)?' · odo '+fmtN(d.odo,0):''}${d.full===false?' · part fill':''}</small></span><span class="rt">${m?`${fmtN(m.mileage,1)}<br><small style="color:var(--m);font-weight:500">km/l</small>`:''}</span></button>`}).join(''):'<div class="empty" style="padding:14px">No fill-ups this month.</div>'}
+    ${RM.length?`<div class="hint">Real mileage = km between two full-tank fills ÷ litres filled (uses odometer if entered, else Timeline/manual km).</div>`:''}
+    <div class="btns mt"><button class="btn b-gr" id="tvc">${I.copy}Copy summary</button><button class="btn b-g" onclick="exportExcel()">${I.xls}Excel</button></div>
+  </div>`,'home');
+  $('#tvm').onchange=e=>{TV.month=e.target.value||today().slice(0,7);TravelPage()};
+  $$('[data-day]').forEach(tr=>tr.onclick=()=>dayTrips(tr.dataset.day));
+  $$('[data-fill]').forEach(b=>b.onclick=()=>addFill(b.dataset.fill));
+  $('#tvc').onclick=async()=>{const txt=[`TRAVEL & FUEL – ${new Date(a+'T00:00').toLocaleString('en-IN',{month:'long',year:'numeric'})}`,`Vehicle: ${cfg.vehicle} (${cfg.mileage} km/l)`,'',
+    `Distance: ${fmtN(T.km||0,1)} km`,`Petrol used (est.): ${fmtN(T.estL||0,2)} L = ${fmtRs(T.estR||0)}`,`Petrol filled: ${fmtN(T.fillL||0,2)} L = ${fmtRs(T.fillR||0)}`,`Real mileage: ${realM?fmtN(realM,1)+' km/l':'—'}`].join('\n');
+    try{await navigator.clipboard.writeText(txt);toast('Summary copied')}catch(e){toast('Copy failed')}};
+}
+
+/* ---------- settings: mileage + trip types ---------- */
+function editMileage(){
+  const cfg=travelCfg();
+  const seen=new Set(TV_DEFAULT_TYPES);tvRecs().forEach(r=>(r.data.trips||[]).forEach(t=>seen.add(t.type)));
+  ['walking','cycling','in bus','in train','in subway','flying','running','in ferry'].forEach(t=>seen.add(t));
+  modal(`<h3>Vehicle & Mileage</h3>
+    <div class="g2"><div class="setf"><label>Vehicle name</label><input class="sel" id="vn" value="${esc(cfg.vehicle)}"></div>
+    <div class="setf"><label>Mileage (km per litre)</label><input class="sel" id="vm" type="number" step="0.1" inputmode="decimal" value="${cfg.mileage}"></div></div>
+    <div class="setf"><label>Count these Timeline trip types as ${esc(cfg.vehicle)} km</label>
+      <div class="opts" id="vt">${[...seen].map(t=>`<button data-t="${esc(t)}" class="${cfg.types.includes(t)?'on':''}">${esc(typeLabel(t))}</button>`).join('')}</div>
+      <div class="hint">Google usually records a scooter as “In Passenger Vehicle” or “Motorcycling”. Walking, bus and train are not counted.</div></div>
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="vsave">${I.save}Save</button></div>`);
+  $$('#vt [data-t]').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+  $('#vsave').onclick=async()=>{const m=+$('#vm').value;if(!(m>0))return toast('Enter mileage in km/l');
+    S.travel={mileage:r2(m),vehicle:$('#vn').value.trim()||'Scooter',types:$$('#vt .on').map(b=>b.dataset.t)};saveS();await saveSiteConfig();closeModal();toast('Saved');route()};
+}
+
+/* ---------- petrol price ---------- */
+function editPetrol(){
+  const h=(S.petrolHistory||[]).slice().sort((a,b)=>a.from<b.from?1:a.from>b.from?-1:(b.at||0)-(a.at||0)).slice(0,60);const ai=S.autoPetrolInfo;
+  modal(`<h3>Petrol Price</h3>
+    <div class="calc" style="margin-top:0"><div class="l"><span>Today's price used</span><b>${fmtRs(petrolOn(today()))} / L</b></div>
+      <div class="l"><span>Auto (Kanyakumari district)</span><b>${ai?`${fmtRs(ai.price)} · ${fmtD(ai.date)}`:'—'}</b></div>
+      ${ai?`<div class="hint" style="margin:2px 0 0">Source: ${esc(ai.source)}${ai.confirmed?' · confirmed by 2 sources':''}</div>`:''}</div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:0 0 6px"><input type="checkbox" id="ppa" ${S.autoPetrol===false?'':'checked'} style="width:20px;height:20px"> Update petrol price automatically every day</label>
+    <button class="btn b-gr" id="ppc" style="width:100%;margin-bottom:12px">${I.sync}Check today's price now</button>
+    <div class="sec-t">Manual price</div>
+    <div class="g2"><div class="setf"><label>Price (₹ / L)</label><input class="sel" id="ppp" type="number" step="0.01" inputmode="decimal" value="${petrolOn(today())}"></div>
+    <div class="setf"><label>Effective from</label><input class="sel" id="ppd" type="date" value="${today()}"></div></div>
+    <div class="hint">Websites and pumps can differ slightly. A manual price for a date always wins over the auto price.</div>
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Close</button><button class="btn b-g" id="pps">${I.save}Save Manual Price</button></div>
+    <div class="sec-t mt">Price History</div>
+    <div class="scroll"><table class="tbl"><tr><th>From</th><th class="r">₹ / L</th><th>By</th></tr>${h.map(p=>`<tr><td>${fmtD(p.from)}</td><td class="r">${fmtN(p.price,2)}</td><td>${esc(p.user||'—')}</td></tr>`).join('')}</table></div>`);
+  $('#ppa').onchange=e=>{S.autoPetrol=e.target.checked;saveS();if(S.autoPetrol)autoPrice(true).then(()=>editPetrol());toast(S.autoPetrol?'Auto price ON':'Auto price OFF')};
+  $('#ppc').onclick=async()=>{$('#ppc').disabled=true;await autoPrice(true);const p=S.autoPetrolInfo;toast(p?`Kanyakumari petrol: ${fmtRs(p.price)} (${fmtD(p.date)})`:'Could not get price');editPetrol()};
+  $('#pps').onclick=async()=>{const p=+$('#ppp').value,d=$('#ppd').value;if(!(p>0))return toast('Enter a valid price');if(!d)return toast('Select a date');
+    S.petrolHistory=(S.petrolHistory||[]).filter(x=>!(x.from===d&&!x.auto)).concat([{price:r2(p),from:d,user:S.user||'Manual',at:Date.now()}]);S.petrolPrice=petrolOn(today());saveS();await saveSiteConfig();closeModal();toast('Petrol price saved');route()};
+}
+
+/* ---------- petrol fill-up (₹ or litres) ---------- */
+function addFill(id){
+  const rec=id?RECS.find(r=>r.id===id):null;const d=rec?rec.data:{};
+  const day0=rec?dayOf(rec.dt):today();let mode=d.mode==='amount'?'amount':'litres';
+  const lastOdo=fuelRecs().filter(f=>f.id!==id&&isNum(f.data.odo)).pop();
+  modal(`<h3>${rec?'Edit':'Add'} Petrol Fill-up</h3>
+    <div class="g2"><div class="setf"><label>Date</label><input class="sel" type="date" id="fd" value="${day0}" max="${today()}"></div>
+    <div class="setf"><label>Price ₹ / L</label><input class="sel" type="number" step="0.01" inputmode="decimal" id="fp" value="${d.price??petrolOn(day0)}"></div></div>
+    <div class="tabs"><button data-fm="litres">Enter Litres</button><button data-fm="amount">Enter Amount ₹</button></div>
+    <div class="setf" id="fqb"><label>Litres filled</label><input class="inp" type="number" step="any" inputmode="decimal" id="fq" value="${d.litres??''}"></div>
+    <div class="setf" id="fab"><label>Amount paid (₹)</label><input class="inp" type="number" step="any" inputmode="decimal" id="fa" value="${d.amount??''}"></div>
+    <div class="calc" id="fc"></div>
+    <div class="g2"><div class="setf"><label>Odometer (km) – optional</label><input class="sel" type="number" inputmode="numeric" id="fo" value="${d.odo??''}" placeholder="${lastOdo?'last '+lastOdo.data.odo:''}"></div>
+    <div class="setf"><label>&nbsp;</label><label style="display:flex;align-items:center;gap:8px;font-size:14px;height:44px"><input type="checkbox" id="ff" ${d.full===false?'':'checked'} style="width:20px;height:20px"> Full tank</label></div></div>
+    <div class="setf"><label>Remarks</label><input class="sel" id="fr" value="${esc(d.remarks||'')}" placeholder="Optional (pump name…)"></div>
+    <div class="hint">For real mileage: fill the tank full each time and note the odometer.</div>
+    <div class="btns">${rec?'<button class="btn b-r" id="fdel">Delete</button>':''}<button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="fs">${I.save}Save</button></div>`);
+  const calc=()=>{const p=+$('#fp').value;let L,A;
+    $$('[data-fm]').forEach(b=>b.classList.toggle('on',b.dataset.fm===mode));
+    $('#fqb').style.display=mode==='litres'?'':'none';$('#fab').style.display=mode==='amount'?'':'none';
+    if(mode==='litres'){L=+$('#fq').value;A=L&&p?r2(L*p):0}else{A=+$('#fa').value;L=A&&p?r2(A/p):0}
+    $('#fc').innerHTML=`<div class="l"><span>Litres</span><b>${fmtN(L||0,2)} L</b></div><div class="l tot"><span>Amount</span><b>${fmtRs(A||0)}</b></div>`;return {L,A,p}};
+  $$('[data-fm]').forEach(b=>b.onclick=()=>{mode=b.dataset.fm;calc()});
+  ['#fq','#fa','#fp'].forEach(x=>$(x).oninput=calc);
+  $('#fd').onchange=()=>{if(!rec)$('#fp').value=petrolOn($('#fd').value||today());calc()};
+  calc();
+  if($('#fdel'))$('#fdel').onclick=async()=>{if(!confirm('Delete this fill-up?'))return;rec.deleted=true;await putRec(rec);closeModal();toast('Deleted');route()};
+  $('#fs').onclick=async()=>{const v=calc(),day=$('#fd').value;if(!day)return toast('Select date');if(!(v.L>0))return toast(mode==='amount'?'Enter amount':'Enter litres');if(!(v.p>0))return toast('Enter price');
+    const odo=$('#fo').value.trim();
+    if(odo&&lastOdo&&+odo<+lastOdo.data.odo&&dayOf(lastOdo.dt)<=day&&!confirm(`Odometer ${odo} is lower than last fill (${lastOdo.data.odo}). Save anyway?`))return;
+    const data={litres:r2(v.L),amount:r2(v.A),price:r2(v.p),mode,odo:odo===''?'':+odo,full:$('#ff').checked,remarks:$('#fr').value.trim()};
+    const r=rec||{id:uid(),type:'fuel',site:'',siteName:'',user:S.user,createdAt:Date.now(),deleted:false,src:{}};
+    if(rec)r.history=(r.history||[]).concat([{at:Date.now(),user:S.user,dt:r.dt,data:r.data}]);
+    r.dt=rec&&dayOf(rec.dt)===day?rec.dt:dtFor(day);r.data=data;
+    await putRec(r);closeModal();toast('Fill-up saved');route()};
+}
+
+/* ---------- manual km ---------- */
+function addKm(id,dayPre){
+  const rec=id?RECS.find(r=>r.id===id):null;const d=rec?rec.data:{};let mode=isNum(d.odoStart)&&d.odoStart!==''?'odo':'km';
+  modal(`<h3>${rec?'Edit':'Add'} Km (manual)</h3>
+    <div class="setf"><label>Date</label><input class="sel" type="date" id="kd" value="${d.day||dayPre||today()}" max="${today()}"></div>
+    <div class="tabs"><button data-km="km">Enter km</button><button data-km="odo">Odometer start / end</button></div>
+    <div class="setf" id="kkb"><label>Kilometres travelled</label><input class="inp" type="number" step="any" inputmode="decimal" id="kk" value="${d.km??''}"></div>
+    <div class="g2" id="kob"><div class="setf"><label>Odometer start</label><input class="sel" type="number" inputmode="numeric" id="ks" value="${d.odoStart??''}"></div><div class="setf"><label>Odometer end</label><input class="sel" type="number" inputmode="numeric" id="ke" value="${d.odoEnd??''}"></div></div>
+    <div class="setf"><label>Purpose / site (optional)</label><input class="sel" id="kp" list="ksites" value="${esc(d.purpose||'')}"><datalist id="ksites">${activeSites().map(s=>`<option value="${esc(s.name)}">`).join('')}</datalist></div>
+    <div class="hint">Manual km is added to any Timeline km for that day.</div>
+    <div class="btns">${rec?'<button class="btn b-r" id="kdel">Delete</button>':''}<button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="ksv">${I.save}Save</button></div>`);
+  const upd=()=>{$$('[data-km]').forEach(b=>b.classList.toggle('on',b.dataset.km===mode));$('#kkb').style.display=mode==='km'?'':'none';$('#kob').style.display=mode==='odo'?'':'none'};
+  $$('[data-km]').forEach(b=>b.onclick=()=>{mode=b.dataset.km;upd()});upd();
+  if($('#kdel'))$('#kdel').onclick=async()=>{if(!confirm('Delete this entry?'))return;rec.deleted=true;await putRec(rec);closeModal();toast('Deleted');route()};
+  $('#ksv').onclick=async()=>{const day=$('#kd').value;if(!day)return toast('Select date');let km,os='',oe='';
+    if(mode==='km'){km=+$('#kk').value}else{os=+$('#ks').value;oe=+$('#ke').value;km=oe-os;if(!(os>0&&oe>0))return toast('Enter both odometer readings')}
+    if(!(km>0))return toast(mode==='odo'?'End must be more than start':'Enter km');
+    const r=rec||{id:uid(),type:'travel',site:'',siteName:'',user:S.user,createdAt:Date.now(),deleted:false,src:{}};
+    r.dt=dtFor(day);r.data={kind:'manual',day,km:r2(km),odoStart:os,odoEnd:oe,purpose:$('#kp').value.trim()};
+    await putRec(r);closeModal();toast('Km saved');route()};
+}
+
+/* ---------- one day: trips ---------- */
+function dayTrips(day){
+  const k=kmOfDay(day);const man=tvRecs().filter(r=>r.data.kind==='manual'&&r.data.day===day);const mil=travelCfg().mileage,p=petrolOn(day);
+  modal(`<h3>${fmtD(day)} · ${fmtN(k.km,1)} km</h3>
+    <div class="dl" style="margin-top:0"><span>Timeline km</span><b>${fmtN(k.tl,1)}</b><span>Manual km</span><b>${fmtN(k.man,1)}</b><span>Petrol (est.)</span><b>${fmtN(k.km/mil,2)} L · ${fmtRs(r2(k.km/mil*p))}</b><span>Petrol price</span><b>${fmtRs(p)}/L</b></div>
+    ${k.trips.length?`<div class="sec-t">Timeline trips</div><div class="scroll"><table class="tbl"><tr><th>Time</th><th>Type</th><th class="r">Km</th><th></th></tr>${k.trips.map(t=>`<tr style="${t.inc?'':'color:#aab4ae'}"><td>${t.s}–${t.e}</td><td>${esc(typeLabel(t.type))}</td><td class="r">${fmtN(t.km,1)}</td><td class="r"><button class="btn b-gr" style="padding:4px 8px;font-size:11px" data-tx="${t.rec.id}|${t.i}">${t.x?'Include':t.inc?'Exclude':'—'}</button></td></tr>`).join('')}</table></div>
+      <div class="hint" style="margin-top:-6px">Grey trips are not counted (walking, bus… or excluded).</div>`:''}
+    ${man.length?`<div class="sec-t">Manual entries</div>${man.map(r=>`<button class="rec" data-man="${r.id}"><span class="tg tg-energy">KM</span><span class="mid"><b>${fmtN(r.data.km,1)} km</b><small>${r.data.odoStart!==''&&isNum(r.data.odoStart)?`odo ${r.data.odoStart} → ${r.data.odoEnd} · `:''}${esc(r.data.purpose||'')}</small></span></button>`).join('')}`:''}
+    <div class="btns"><button class="btn b-gr" onclick="closeModal()">Close</button><button class="btn b-g" onclick="addKm(null,'${day}')">+ Add km</button></div>`);
+  $$('[data-tx]').forEach(b=>b.onclick=async()=>{const [rid,i]=b.dataset.tx.split('|');const r=RECS.find(x=>x.id===rid);const t=r.data.trips[+i];if(!t.x&&!travelCfg().types.includes(t.type))return;t.x=!t.x;if(!t.x)delete t.x;await putRec(r);dayTrips(day);if(location.hash==='#/travel')TravelPage(),dayTrips(day)});
+  $$('[data-man]').forEach(b=>b.onclick=()=>addKm(b.dataset.man));
+}
+
+/* ---------- Google Maps Timeline import ---------- */
+function timelineHelp(){
+  modal(`<h3>Export Timeline on iPhone</h3>
+    <ol style="padding-left:18px;line-height:1.7;font-size:14px;margin:0 0 10px">
+    <li>Open <b>Google Maps</b> and tap your <b>profile picture</b> (top-right).</li>
+    <li>Tap <b>Settings</b> → <b>Personal content</b>.</li>
+    <li>Tap <b>Export Timeline data</b>.</li>
+    <li>Choose <b>Save to Files</b> → <b>On My iPhone</b> → Save. The file is called <b>Timeline.json</b>.</li>
+    <li>Come back here → <b>Import Timeline</b> → pick that file.</li></ol>
+    <div class="note">Timeline must be ON in Google Maps (profile → Your Timeline). Google keeps Timeline only on the phone, so no app can read it automatically — export and import once a week or month. Importing the same days again replaces them, so nothing is counted twice.</div>
+    <button class="btn b-gr" style="width:100%" onclick="closeModal()">OK</button>`);
+}
+const pad15=n=>String(n).padStart(15,'0');
+function parsePoint(p){
+  if(!p)return null;
+  if(typeof p==='object'){if(p.latLng)return parsePoint(p.latLng);if(isNum(p.latitudeE7))return [p.latitudeE7/1e7,p.longitudeE7/1e7];if(isNum(p.latE7))return [p.latE7/1e7,p.lngE7/1e7];if(isNum(p.latitude))return [+p.latitude,+p.longitude];if(isNum(p.lat))return [+p.lat,+(p.lng??p.lon)];return null}
+  const m=String(p).replace('geo:','').replace(/°/g,'').split(',').map(x=>parseFloat(x));return m.length>=2&&isFinite(m[0])&&isFinite(m[1])?[m[0],m[1]]:null;
+}
+function hav(a,b){const R=6371,t=x=>x*Math.PI/180;const dLa=t(b[0]-a[0]),dLo=t(b[1]-a[1]);const h=Math.sin(dLa/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function localParts(iso){const d=new Date(iso);if(isNaN(d))return null;return {day:`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,hm:`${pad(d.getHours())}:${pad(d.getMinutes())}`,t:d.getTime()}}
+function parseTimeline(j){
+  const segs=[],paths=[];
+  const arr=Array.isArray(j)?j:Array.isArray(j?.semanticSegments)?j.semanticSegments:null;
+  if(arr){
+    arr.forEach(x=>{if(Array.isArray(x.timelinePath)){const st=new Date(x.startTime).getTime();x.timelinePath.forEach(p=>{const pt=parsePoint(p.point);const t=p.time?new Date(p.time).getTime():st+(+p.durationMinutesOffsetFromStartTime||0)*60000;if(pt&&isFinite(t))paths.push({t,pt})})}});
+    paths.sort((a,b)=>a.t-b.t);
+    arr.forEach(x=>{const a=x.activity;if(!a||!x.startTime)return;
+      const s=localParts(x.startTime),e=localParts(x.endTime||x.startTime);if(!s)return;
+      let km=parseFloat(a.distanceMeters)/1000,est=false;
+      if(!(km>0)){const pts=paths.filter(p=>p.t>=s.t&&p.t<=e.t).map(p=>p.pt);const A=parsePoint(a.start),B=parsePoint(a.end);const all=[A,...pts,B].filter(Boolean);
+        km=0;for(let i=1;i<all.length;i++)km+=hav(all[i-1],all[i]);est=true}
+      segs.push({day:s.day,s:s.hm,e:e.hm,type:normType(a.topCandidate?.type||a.type),km:r2(km||0),est})});
+  }else if(Array.isArray(j?.timelineObjects)){
+    j.timelineObjects.forEach(o=>{const a=o.activitySegment;if(!a)return;const du=a.duration||{};
+      const st=du.startTimestamp||(du.startTimestampMs&&new Date(+du.startTimestampMs).toISOString()),et=du.endTimestamp||(du.endTimestampMs&&new Date(+du.endTimestampMs).toISOString())||st;
+      const s=localParts(st),e=localParts(et);if(!s)return;
+      let km=(+a.distance||+a.waypointPath?.distanceMeters||0)/1000,est=false;
+      if(!(km>0)){const A=parsePoint(a.startLocation),B=parsePoint(a.endLocation);km=A&&B?hav(A,B):0;est=true}
+      segs.push({day:s.day,s:s.hm,e:e.hm,type:normType(a.activityType||a.activities?.[0]?.activityType),km:r2(km),est})});
+  }else if(Array.isArray(j?.locations)){throw new Error('This is Records.json (raw GPS points, no trips). Please export Timeline from the Google Maps app instead.')}
+  else throw new Error('Not a Google Maps Timeline file.');
+  return segs.filter(x=>x.km>0);
+}
+function importTimeline(){
+  const inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';
+  inp.onchange=async()=>{
+    const f=inp.files[0];if(!f)return;
+    modal(`<h3>Import Timeline</h3><div class="loader"><div class="spin"></div>Reading ${esc(f.name)} (${fmtN(f.size/1048576,1)} MB)…</div>`);
+    let segs;
+    try{const txt=await f.text();segs=parseTimeline(JSON.parse(txt))}
+    catch(e){return modal(`<h3>Import Timeline</h3><div class="warn">${I.alert}<span>${esc(e.message.includes('JSON')?'This file could not be read. Pick the Timeline.json exported from Google Maps.':e.message)}</span></div><button class="btn b-gr" style="width:100%" onclick="closeModal()">Close</button>`)}
+    if(!segs.length)return modal(`<h3>Import Timeline</h3><div class="empty">No trips with distance found in this file.</div><button class="btn b-gr" style="width:100%" onclick="closeModal()">Close</button>`);
+    const days=segs.map(s=>s.day).sort();const first=days[0],last=days[days.length-1];
+    const lastImp=tvRecs().filter(r=>r.data.kind==='timeline').map(r=>r.data.day).sort().pop();
+    let from=lastImp&&lastImp>=first&&lastImp<=last?lastImp:(addDays(today(),-90)>first?addDays(today(),-90):first);
+    const types=travelCfg().types;
+    const show=()=>{
+      const fr=$('#imf').value||first,to=$('#imt').value||last;
+      const sel=segs.filter(s=>s.day>=fr&&s.day<=to);const by={};sel.forEach(s=>{by[s.type]=by[s.type]||{n:0,km:0};by[s.type].n++;by[s.type].km+=s.km});
+      const cur=$$('#imtypes .on').map(b=>b.dataset.t);const inc=cur.length||$('#imtypes').dataset.init?cur:types;
+      $('#imtypes').dataset.init=1;
+      $('#imtypes').innerHTML=Object.entries(by).sort((a,b)=>b[1].km-a[1].km).map(([t,v])=>`<button data-t="${esc(t)}" class="${inc.includes(t)?'on':''}">${esc(typeLabel(t))} · ${fmtN(v.km,1)} km</button>`).join('');
+      $$('#imtypes [data-t]').forEach(b=>b.onclick=()=>{b.classList.toggle('on');sum()});
+      sum();
+      function sum(){const on=$$('#imtypes .on').map(b=>b.dataset.t);const km=sel.filter(s=>on.includes(s.type)).reduce((a,s)=>a+s.km,0);const nd=new Set(sel.map(s=>s.day)).size;
+        $('#imsum').innerHTML=`<div class="l"><span>Days in range</span><b>${nd}</b></div><div class="l"><span>Trips</span><b>${sel.length}</b></div><div class="l tot"><span>${esc(travelCfg().vehicle)} km (selected types)</span><b>${fmtN(km,1)} km</b></div>`}
+    };
+    modal(`<h3>Import Timeline</h3>
+      <div class="hint" style="margin-bottom:8px">File has trips from <b>${fmtD(first)}</b> to <b>${fmtD(last)}</b>.</div>
+      <div class="g2"><div class="setf"><label>From</label><input class="sel" type="date" id="imf" value="${from}" min="${first}" max="${last}"></div><div class="setf"><label>To</label><input class="sel" type="date" id="imt" value="${last}" min="${first}" max="${last}"></div></div>
+      <div class="setf"><label>Count these trip types as ${esc(travelCfg().vehicle)} km</label><div class="opts" id="imtypes"></div></div>
+      <div class="calc" id="imsum"></div>
+      <div class="hint">Days in this range are replaced if imported before — nothing is counted twice. Manual km entries are kept.</div>
+      <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-p" id="imgo">${I.upload}Import</button></div>`);
+    show();$('#imf').onchange=show;$('#imt').onchange=show;
+    $('#imgo').onclick=async()=>{
+      const fr=$('#imf').value||first,to=$('#imt').value||last;const on=$$('#imtypes .on').map(b=>b.dataset.t);
+      if(!on.length)return toast('Select at least one trip type');
+      const cfg=travelCfg();S.travel={...cfg,types:[...new Set([...cfg.types.filter(t=>!$$('#imtypes [data-t]').some(b=>b.dataset.t===t)),...on])]};saveS();
+      $('#imgo').disabled=true;$('#imgo').textContent='Saving…';
+      const byDay={};segs.filter(s=>s.day>=fr&&s.day<=to).forEach(s=>{(byDay[s.day]=byDay[s.day]||[]).push({s:s.s,e:s.e,type:s.type,km:s.km,...(s.est?{est:1}:{})})});
+      let n=0;
+      for(const [day,trips] of Object.entries(byDay)){
+        const id='tl-'+day,old=RECS.find(r=>r.id===id);
+        trips.sort((a,b)=>a.s<b.s?-1:1);
+        if(old&&!old.deleted)(old.data.trips||[]).forEach(t=>{if(t.x){const m=trips.find(x=>x.s===t.s&&x.type===t.type);if(m)m.x=1}});
+        await putRec({id,type:'travel',site:'',siteName:'',dt:day+'T23:59',user:S.user,createdAt:old?.createdAt||Date.now(),deleted:false,src:{},data:{kind:'timeline',day,trips,file:f.name}});n++;
+      }
+      await saveSiteConfig();
+      closeModal();toast(`${n} day(s) imported`);TV.month=to.slice(0,7);route();
+    };
+  };
+  inp.click();
+}
+
+/* ================= DASHBOARD ================= */
+function latestBySite(){
+  return activeSites().map(s=>{const g=f=>{const h=fieldHist(s.id,f);return h[h.length-1]};const ds=recsOf(s.id,'diesel');return {s,fuel:g('fuel'),dg:g('dg'),kwh:g('kwh'),kvah:g('kvah'),last:ds[ds.length-1]}});
+}
+function Dashboard(tab='diesel'){
+  const L=latestBySite();
+  const totalFuel=r2(L.reduce((a,x)=>a+(x.fuel&&x.fuel.v>0?x.fuel.v:0),0));
+  const low=L.filter(x=>x.fuel&&x.fuel.v<siteCfg(x.s.id).low).length;
+  const totalDg=r2(L.reduce((a,x)=>a+(x.dg?x.dg.v:0),0));
+  const totalKwh=L.reduce((a,x)=>a+(x.kwh?x.kwh.v:0),0);
+  const recent=live().filter(r=>r.type===tab).sort((a,b)=>b.dt<a.dt?-1:1).slice(0,10);
+  const rows={
+    diesel:['<th>Date</th><th>Site</th><th class="r">Filled</th><th class="r">Closing</th>',r=>`<td>${fmtD(r.dt)}</td><td>${esc(siteName(r.site))}</td><td class="r">${fmtN(r.data.filled,1)}</td><td class="r ${r.data.closing<siteCfg(r.site).low?'low':''}">${fmtN(r.data.closing,1)}</td>`],
+    energy:['<th>Date</th><th>Site</th><th class="r">kWh</th><th class="r">kVAh</th>',r=>`<td>${fmtD(r.dt)}</td><td>${esc(siteName(r.site))}</td><td class="r">${fmtN(r.data.kwh)}</td><td class="r">${fmtN(r.data.kvah)}</td>`],
+    request:['<th>Date</th><th>Site</th><th class="r">DG Hrs</th><th class="r">Req (L)</th>',r=>`<td>${fmtD(r.dt)}</td><td>${esc(siteName(r.site))}</td><td class="r">${fmtN(r.data.calc?.dg)}</td><td class="r">${fmtN(r.data.requirement,1)}</td>`]
+  }[tab];
+  render(header('Dashboard','')+`<div class="wrap">
+    <div class="tiles">
+      <div class="tile" style="background:var(--bl)"><div class="ti" style="background:var(--b)">${I.site}</div><div><span>Total Sites</span><b>${activeSites().length}</b></div></div>
+      <div class="tile" style="background:var(--ol)"><div class="ti" style="background:var(--o)">${I.fuel}</div><div><span>Diesel Balance Total</span><b>${fmtN(totalFuel,1)} L</b></div></div>
+      <div class="tile" style="background:var(--gl)"><div class="ti" style="background:var(--g1)">${I.clock}</div><div><span>Latest DG Hours (sum)</span><b>${fmtN(totalDg,1)}</b></div></div>
+      <div class="tile" style="background:${low?'var(--rl)':'var(--gl)'}"><div class="ti" style="background:${low?'var(--r)':'var(--g1)'}">${I.alert}</div><div><span>Low fuel sites</span><b>${low} site${low==1?'':'s'}</b></div></div>
+    </div>
+    <div class="sec-t">Latest Readings by Site</div>
+    <div class="scroll"><table class="tbl"><tr><th>Site</th><th class="r">Fuel L</th><th class="r">DG HMR</th><th class="r">EB kWh</th><th class="r">kVAh</th><th>Last</th></tr>
+      ${L.map(x=>`<tr><td><a href="#/request/${x.s.id}" style="color:inherit">${esc(x.s.name)}</a></td><td class="r ${x.fuel&&x.fuel.v<siteCfg(x.s.id).low?'low':''}">${x.fuel?fmtN(x.fuel.v,1):'—'}</td><td class="r">${x.dg?fmtN(x.dg.v):'—'}</td><td class="r">${x.kwh?fmtN(x.kwh.v):'—'}</td><td class="r">${x.kvah?fmtN(x.kvah.v):'—'}</td><td>${x.last?fmtD(x.last.dt).slice(0,5):'—'}</td></tr>`).join('')}
+    </table></div>
+    <div class="sec-t">Latest Records</div>
+    <div class="tabs">${[['diesel','Diesel Filling'],['energy','Energy'],['request','Requests']].map(([k,l])=>`<button class="${k===tab?'on':''}" onclick="Dashboard('${k}')">${l}</button>`).join('')}</div>
+    <div class="scroll"><table class="tbl"><tr>${rows[0]}</tr>${recent.map(r=>`<tr>${rows[1](r)}</tr>`).join('')||'<tr><td colspan="4" class="empty">No records</td></tr>'}</table></div>
+    <div class="sec-t">Search Records</div>
+    <div class="filters"><select class="sel" id="qs"><option value="">All sites</option>${S.sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select><input class="sel" type="date" id="qd"></div>
+    <div class="btns"><button class="btn b-g" id="qgo">Search</button><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel</button></div>
+  </div>`,'dash');
+  $('#qgo').onclick=()=>{HF.site=$('#qs').value;HF.from=HF.to=$('#qd').value;HF.type='';location.hash='#/history'};
+}
+
+/* ================= HISTORY ================= */
+const HF={site:'',type:'',from:'',to:''};
+function filtered(){return live().filter(r=>(!HF.site||r.site===HF.site)&&(!HF.type||r.type===HF.type)&&(!HF.from||dayOf(r.dt)>=HF.from)&&(!HF.to||dayOf(r.dt)<=HF.to)).sort((a,b)=>b.dt<a.dt?-1:b.dt>a.dt?1:0)}
+function History(){
+  const list=filtered();
+  const right=r=>r.type==='travel'?`${fmtN(r.data.kind==='timeline'?(r.data.trips||[]).filter(t=>travelCfg().types.includes(t.type)&&!t.x).reduce((s,t)=>s+t.km,0):r.data.km,1)} km<br><small style="color:var(--m);font-weight:500">${r.data.kind}</small>`:r.type==='fuel'?`${fmtN(r.data.litres,2)} L<br><small style="color:var(--m);font-weight:500">${fmtRs(r.data.amount)}</small>`:r.type==='stock'?`${fmtN(r.data.qty,2)} L<br><small style="color:var(--m);font-weight:500">${r.data.kind==='transfer'?'→ '+esc(siteName(r.data.to)):SK[r.data.kind]?.s||''}</small>`:r.type==='diesel'?`${fmtN(r.data.closing,1)} L<br><small style="color:var(--m);font-weight:500">DG ${fmtN(r.data.dg)}</small>`:r.type==='energy'?`${fmtN(r.data.kwh)}<br><small style="color:var(--m);font-weight:500">kWh</small>`:`${fmtN(r.data.requirement,1)} L<br><small style="color:var(--m);font-weight:500">request</small>`;
+  render(header('History','')+`<div class="wrap">
+    <div class="filters">
+      <select class="sel" id="hs"><option value="">All sites</option>${S.sites.map(s=>`<option value="${s.id}" ${HF.site===s.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+      <select class="sel" id="ht"><option value="">All types</option>${[['diesel','Diesel Filling'],['energy','Energy Reading'],['request','Diesel Request'],['stock','Diesel Stock'],['travel','Travel'],['fuel','Petrol Fill-up']].map(([k,l])=>`<option value="${k}" ${HF.type===k?'selected':''}>${l}</option>`).join('')}</select>
+      <input class="sel" type="date" id="hf" value="${HF.from}" title="From"><input class="sel" type="date" id="hto" value="${HF.to}" title="To">
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><small style="color:var(--m)">${list.length} record(s)</small>
+    <button class="btn b-gr" style="flex:none;padding:8px 12px;font-size:13px" onclick="exportExcel(filtered())">${I.xls}Export Excel</button></div>
+    ${list.slice(0,300).map(r=>`<button class="rec" data-id="${r.id}"><span class="tg tg-${r.type}">${r.type.toUpperCase()}</span><span class="mid"><b>${r.type==="travel"?"Travel":r.type==="fuel"?"Petrol fill-up":esc(siteName(r.site))}</b><small>${r.type==="travel"?fmtD(r.data.day):fmtDT(r.dt)}${r.user?' · '+esc(r.user):''}${Object.values(r.src||{}).includes('EST')?' · has estimate':''}</small></span><span class="rt">${right(r)}</span></button>`).join('')||'<div class="empty">No records match the filter.</div>'}
+  </div>`,'history');
+  const re=()=>{HF.site=$('#hs').value;HF.type=$('#ht').value;HF.from=$('#hf').value;HF.to=$('#hto').value;History()};
+  ['#hs','#ht','#hf','#hto'].forEach(s=>$(s).onchange=re);
+  $$('.rec').forEach(b=>b.onclick=()=>recDetail(b.dataset.id));
+}
+function recDetail(id){
+  const r=RECS.find(x=>x.id===id);if(!r)return;
+  if(r.type==='stock')return stockDetail(id);
+  if(r.type==='fuel')return addFill(id);
+  if(r.type==='travel')return r.data.kind==='manual'?addKm(id):dayTrips(r.data.day);
+  const s=k=>{const v=(r.src||{})[k];return v&&v!=='MANUAL'?` <span class="badge bd-${v}">${v==='EST'?'EST':v}</span>`:''};
+  let body='';
+  if(r.type==='diesel'){const d=r.data;body=`<span>EB kWh</span><b>${fmtN(d.kwh)}${s('kwh')}</b><span>DG HMR</span><b>${fmtN(d.dg)}${s('dg')}</b><span>PIU HMR</span><b>${fmtN(d.piu)}${s('piu')}</b><span>Prev DG / date</span><b>${d.prev?fmtN(d.prev.dg)+' · '+fmtD(d.prev.dt):'—'}</b><span>Opening</span><b>${fmtN(d.opening,1)} L</b><span>Filled</span><b>${fmtN(d.filled,1)} L</b><span>DG hrs diff</span><b>${fmtN(d.dgDiff)}</b><span>Consumption</span><b>${fmtN(d.consumption,1)} L</b><span>Closing</span><b>${fmtN(d.closing,1)} L</b>`}
+  else if(r.type==='energy'){const d=r.data;body=`<span>EB kWh</span><b>${fmtN(d.kwh)}${s('kwh')}</b><span>EB kVAh</span><b>${fmtN(d.kvah)}${s('kvah')}</b><span>DG HMR</span><b>${fmtN(d.dg)}${s('dg')}</b><span>PIU HMR</span><b>${fmtN(d.piu)}${s('piu')}</b>`+Object.keys(d.ops||{}).map(o=>{const c=d.ops?.[o];if(!c||!CHS.some(x=>isNum(c[x]?.kw)||isNum(c[x]?.amp)))return '';return `<span style="grid-column:1/3;font-weight:800;color:var(--t);margin-top:6px">${o}</span>`+CHS.map(x=>`<span>CH${x} kW / Amp</span><b>${fmtN(c[x]?.kw)}${s(`${o}.${x}.kw`)} / ${fmtN(c[x]?.amp)}${s(`${o}.${x}.amp`)}</b>`).join('')}).join('')}
+  else body=`<span style="grid-column:1/3"></span></div><textarea class="msg" style="min-height:260px" readonly>${esc(r.data.message)}</textarea><div>`;
+  modal(`<h3>${esc(siteName(r.site))} · ${r.type}</h3><div class="dl"><span>Date</span><b>${fmtDT(r.dt)}</b><span>Entered by</span><b>${esc(r.user||'—')}</b>${body}</div>
+  <div class="btns">${r.type==='request'?`<button class="btn b-wa" id="rwa">${I.wa}Resend</button>`:''}<button class="btn b-r" id="del">Delete</button><button class="btn b-gr" onclick="closeModal()">Close</button></div>`);
+  $('#del').onclick=async()=>{if(!confirm('Delete this record from this phone?'))return;r.deleted=true;await putRec(r);closeModal();toast('Record deleted');History()};
+  if($('#rwa'))$('#rwa').onclick=()=>window.open(`https://wa.me/${(siteCfg(r.site).wa||'').replace(/\D/g,'')}?text=${encodeURIComponent(r.data.message)}`,'_blank');
+}
+
+/* ================= EXCEL EXPORT ================= */
+async function exportExcel(list){
+  list=list||live();
+  toast('Preparing Excel…',4000);
+  try{await loadScript(CDN.xlsx)}catch(e){return toast(e.message)}
+  const by=t=>list.filter(r=>r.type===t).sort((a,b)=>a.dt<b.dt?-1:1);
+  const dt=r=>[fmtD(r.dt),r.dt.slice(11,16)];
+  const wb=XLSX.utils.book_new();
+  const add=(name,head,rows)=>{const ws=XLSX.utils.aoa_to_sheet([head,...rows]);ws['!cols']=head.map(h=>({wch:Math.max(10,String(h).length+2)}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const n=v=>isNum(v)?+v:'';
+  add('Diesel Filling Records',['Record ID','Date','Time','Site','EB kWh','kWh Source','DG HMR','DG Source','PIU HMR','PIU Source','Prev Date','Prev kWh','Prev DG HMR','Prev PIU HMR','Opening (L)','Filled (L)','DG Hrs Diff','Consumption (L)','Closing (L)','Rate L/Hr','User','Phone','Email'],
+    by('diesel').map(r=>{const d=r.data;return [r.id,...dt(r),siteName(r.site),n(d.kwh),r.src?.kwh||'',n(d.dg),r.src?.dg||'',n(d.piu),r.src?.piu||'',d.prev?fmtD(d.prev.dt):'',d.prevKwh?d.prevKwh.v:'',d.prev?n(d.prev.dg):'',d.prev?n(d.prev.piu):'',n(d.opening),n(d.filled),n(d.dgDiff),n(d.consumption),n(d.closing),n(d.rate),r.user||'',r.phone||'',r.email||'']}));
+  add('Energy Readings',['Record ID','Date','Time','Site','EB kWh','kWh Source','EB kVAh','kVAh Source','DG HMR','DG Source','PIU HMR','PIU Source','Prev kWh','Prev kVAh','kWh Diff','kVAh Diff','User'],
+    by('energy').map(r=>{const d=r.data;return [r.id,...dt(r),siteName(r.site),n(d.kwh),r.src?.kwh||'',n(d.kvah),r.src?.kvah||'',n(d.dg),r.src?.dg||'',n(d.piu),r.src?.piu||'',d.prevKwh?.v??'',d.prevKvah?.v??'',isNum(d.kwh)&&d.prevKwh?r2(d.kwh-d.prevKwh.v):'',isNum(d.kvah)&&d.prevKvah?r2(d.kvah-d.prevKvah.v):'',r.user||'']}));
+  const allOps=[...new Set([...OPS,...by('energy').flatMap(r=>Object.keys(r.data.ops||{}))])];
+  allOps.forEach(o=>add((o+' Records').slice(0,31),['Record ID','Date','Time','Site','Channel','kW','kW Source','Amp','Amp Source','User'],
+    by('energy').flatMap(r=>CHS.map(c=>{const v=r.data.ops?.[o]?.[c];if(!v||(!isNum(v.kw)&&!isNum(v.amp)))return null;return [r.id,...dt(r),siteName(r.site),'CH'+c,n(v.kw),r.src?.[`${o}.${c}.kw`]||'',n(v.amp),r.src?.[`${o}.${c}.amp`]||'',r.user||'']}).filter(Boolean))));
+  add('Diesel Request History',['Record ID','Date','Time','Site','Current Date','Previous Date','kWh Cons','kVAh Cons','DG Hrs','PIU Hrs','Fuel Diff (L)','Filled (L)','DG Consumption (L)','Requirement (L)','Message','User'],
+    by('request').map(r=>{const d=r.data,c=d.calc||{};return [r.id,...dt(r),siteName(r.site),fmtD(d.curDay),fmtD(d.prevDay),n(c.kwh),n(c.kvah),n(c.dg),n(c.piu),n(c.fuelDiff),n(d.filled),n(c.cons),n(c.req),d.message,r.user||'']}));
+  add('Site Master',['No','Site ID','Site Name','Active','Operators','Channels per Operator','DG Rate (L/Hr)','Opening Default (L)','Tank Capacity (L)','Low Fuel Alert (L)','Requirement Method','WhatsApp'],S.sites.map((s,i)=>{const c=siteCfg(s.id);return [i+1,s.id,s.name,s.hidden?'No':'Yes',c.ops.join(', '),4,c.rate,c.opening,c.tank||'',c.low,c.method==='tank'?'Fill tank to full':'DG consumption',c.wa]}));
+  add('Previous Readings',['Site','Fuel (L)','Fuel Date','DG HMR','DG Date','EB kWh','kWh Date','EB kVAh','kVAh Date'],latestBySite().map(x=>[x.s.name,x.fuel?.v??'',x.fuel?fmtD(x.fuel.dt):'',x.dg?.v??'',x.dg?fmtD(x.dg.dt):'',x.kwh?.v??'',x.kwh?fmtD(x.kwh.dt):'',x.kvah?.v??'',x.kvah?fmtD(x.kvah.dt):'']));
+  const sr=live().filter(r=>r.type==='stock').sort((a,b)=>a.dt<b.dt?-1:1);
+  if(sr.length){
+    const base=r=>[r.id,...dt(r),siteName(r.site)];
+    add('Diesel Allocation Records',['Record ID','Date','Time','Site','Litres','Price (Rs/L)','Amount (Rs)','Entered As','Remarks','User'],sr.filter(r=>r.data.kind==='allocation').map(r=>{const d=r.data;return [...base(r),n(d.qty),n(d.price),n(d.amount),d.mode==='amount'?'Rupees':'Litres',d.remarks||'',r.user||'']}));
+    const ledger=[];
+    S.sites.forEach(st=>stockMoves(st.id).forEach(m=>ledger.push([fmtD(m.dt),m.dt.slice(11,16),st.name,KL[m.kind],m.kind==='opening'?m.qty:m.kind==='allocation'?m.qty:m.delta,m.amount,m.p,m.est?'approx (price of day)':(m.r.data.mode==='amount'?'Rupees':'Litres'),m.bal,m.compBalL,m.compBalR,m.persL,m.compStock,m.persStock,m.auto?'Diesel Filling':(m.r.data.remarks||''),m.r.user||''])));
+    ledger.sort((x,y)=>(x[0].split('/').reverse().join('')+x[1])<(y[0].split('/').reverse().join('')+y[1])?-1:1);
+    add('Diesel Stock Transactions',['Date','Time','Site','Type','Litres (+in / -out)','Amount (Rs)','Price (Rs/L)','Entered As','Physical Stock (L)','Company Balance (L)','Company Balance (Rs)','Own Money Diesel (L)','Company-funded Stock (L)','Own-money Stock (L)','Remarks','User'],ledger);
+    add('Diesel Purchases',['Record ID','Date','Time','Site','Litres','Price (Rs/L)','Amount (Rs)','Entered As','Remarks','User'],sr.filter(r=>r.data.kind==='purchase').map(r=>{const d=r.data;return [...base(r),n(d.qty),n(d.price),n(d.amount),d.mode==='amount'?'Rupees':'Litres',d.remarks||'',r.user||'']}));
+    add('Diesel Filled',['Record ID','Date','Time','Site','Litres','Price (Rs/L)','Amount (Rs)','Entered As','Remarks','User'],sr.filter(r=>r.data.kind==='fill'||r.data.kind==='usage').map(r=>{const d=r.data;return [...base(r),n(d.qty),n(d.price),n(d.amount),d.mode==='amount'?'Rupees':'Litres',d.remarks||'',r.user||'']}));
+    add('Diesel Transfer Records',['Record ID','Date','Time','From Site','To Site','Litres','Remarks','User'],sr.filter(r=>r.data.kind==='transfer').map(r=>[...base(r),siteName(r.data.to),n(r.data.qty),r.data.remarks||'',r.user||'']));
+    const daily=[],monthly=[],siteSum=[];
+    S.sites.forEach(st=>{const mv=stockMoves(st.id);if(!mv.length)return;const days=[...new Set(mv.map(m=>dayOf(m.dt)))].sort();
+      days.forEach(d=>{const t=stockSum(movesBetween(st.id,d,d,mv)),c=stockSum(movesBetween(st.id,'',d,mv)),o=stockSum(movesBetween(st.id,'',addDays(d,-1),mv)).stock;
+        daily.push([d,st.name,o,t.allocation,t.allocAmt,t.purchase,t.purchaseAmt,t.filled,t.filledAmt,t.tin,t.tout,c.stock,c.compBalL,c.compBalR,c.persL,c.persR])});
+      [...new Set(days.map(d=>d.slice(0,7)))].forEach(m=>{const t=monthSite(st.id,m);monthly.push([m,st.name,t.open,t.allocation,t.allocAmt,t.purchase,t.purchaseAmt,t.filled,t.filledAmt,t.compBalL,t.compBalR,t.persL,t.persR,t.close])});
+      const c=stockSum(mv),pp=priceOn(dayOf(nowLocal()));siteSum.push([st.name,c.allocation,c.allocAmt,c.purchase,c.purchaseAmt,c.filled,c.filledAmt,c.compBalL,c.compBalR,c.persL,c.persR,c.stock,r2(c.stock*pp),c.compStock,c.persStock])});
+    add('Daily Stock Reports',['Date','Site','Opening Stock (L)','Allocated (L)','Allocated (Rs)','Purchased (L)','Purchased (Rs)','Filled (L)','Filled (Rs)','Received (L)','Transferred Out (L)','Closing Stock (L)','Company Balance till date (L)','Company Balance till date (Rs)','Own Money till date (L)','Own Money till date (Rs)'],daily.sort((x,y)=>x[0]<y[0]?-1:1).map(r=>[fmtD(r[0]),...r.slice(1)]));
+    add('Monthly Stock Reports',['Month','Site','Opening Stock (L)','Allocated (L)','Allocated (Rs)','Purchased (L)','Purchased (Rs)','Filled (L)','Filled (Rs)','Company Balance (L)','Company Balance (Rs)','Own Money (L)','Own Money (Rs)','Closing Stock (L)'],monthly.sort((x,y)=>x[0]<y[0]?-1:1));
+    const tot=siteSum.reduce((a,r)=>r.map((v,i)=>i?r2((a[i]||0)+v):'ALL SITES'),[]);
+    add('Site Stock Summary',['Site','Allocated (L)','Allocated (Rs)','Purchased (L)','Purchased (Rs)','Filled (L)','Filled (Rs)','Company Balance (L)','Company Balance (Rs)','Own Money (L)','Own Money (Rs)','Physical Stock (L)','Physical Stock (Rs approx)','Company-funded Stock (L)','Own-money Stock (L)'],siteSum.length?[...siteSum,tot]:[]);
+  }
+  add('Diesel Price History',['Effective From','Price (Rs/L)','Source / Changed By'],(S.priceHistory||[]).slice().sort((x,y)=>x.from<y.from?-1:1).map(p=>[fmtD(p.from),+p.price,p.user||'Default']));
+  const tv=live().filter(r=>r.type==='travel'),fu=live().filter(r=>r.type==='fuel');
+  if(tv.length||fu.length){
+    const cfg=travelCfg();const days=[...new Set([...tv.map(r=>r.data.day),...fu.map(r=>dayOf(r.dt))])].sort();
+    const td=days.length?travelDays(days[0],days[days.length-1]):[];
+    add('Travel Daily',['Date','Timeline km','Manual km','Total km','Mileage (km/l)','Petrol est. (L)','Petrol price (Rs/L)','Petrol est. (Rs)','Filled (L)','Filled (Rs)'],td.map(d=>[fmtD(d.day),d.tl,d.man,d.km,cfg.mileage,d.estL,d.price,d.estR,d.fillL,d.fillR]));
+    const trips=[];tv.forEach(r=>{if(r.data.kind==='timeline')(r.data.trips||[]).forEach(t=>trips.push([r.data.day,t.s,t.e,typeLabel(t.type),t.km,cfg.types.includes(t.type)&&!t.x?'Yes':'No','Timeline'+(t.est?' (distance estimated)':''),'']));else trips.push([r.data.day,'','','Manual',+r.data.km,'Yes',r.data.odoStart!==''&&isNum(r.data.odoStart)?`Odometer ${r.data.odoStart}-${r.data.odoEnd}`:'Manual',r.data.purpose||''])});
+    add('Travel Trips',['Date','Start','End','Type','Km','Counted','Source','Purpose'],trips.sort((x,y)=>(x[0]+x[1])<(y[0]+y[1])?-1:1).map(t=>[fmtD(t[0]),...t.slice(1)]));
+    const RM=realMileage();
+    add('Petrol Fill-ups',['Date','Time','Litres','Price (Rs/L)','Amount (Rs)','Entered As','Odometer','Full Tank','Real Mileage (km/l)','Mileage Based On','Remarks'],fuelRecs().map(f=>{const d=f.data,m=RM.find(x=>x.id===f.id);return [fmtD(f.dt),f.dt.slice(11,16),n(d.litres),n(d.price),n(d.amount),d.mode==='amount'?'Rupees':'Litres',d.odo===''?'':n(d.odo),d.full===false?'No':'Yes',m?m.mileage:'',m?m.how:'',d.remarks||'']}));
+    add('Petrol Price History',['Effective From','Price (Rs/L)','Source / Changed By'],(S.petrolHistory||[]).slice().sort((x,y)=>x.from<y.from?-1:1).map(p=>[fmtD(p.from),+p.price,p.user||'']));
+  }
+  XLSX.writeFile(wb,`FieldRecord_${dayOf(nowLocal())}.xlsx`);
+}
+
+/* ================= SITE EDITOR ================= */
+function editSite(sid,back){
+  const st=siteById(sid);if(!st)return;const c=siteCfg(sid);
+  const v=k=>st[k]!==undefined&&st[k]!==null?st[k]:'';
+  modal(`<h3>Site Settings · ${esc(st.name)}</h3>
+  <div class="setf"><label>Site name</label><input class="sel" id="e-name" value="${esc(st.name)}"></div>
+  <div class="g2">
+    <div class="setf"><label>DG rate (L/Hr)</label><input class="sel" id="e-rate" type="number" step="0.1" inputmode="decimal" value="${v('rate')}" placeholder="${S.rate} (default)"></div>
+    <div class="setf"><label>Opening balance (L)</label><input class="sel" id="e-opening" type="number" inputmode="decimal" value="${v('opening')}" placeholder="${S.openingDefault} (default)"></div>
+    <div class="setf"><label>Tank capacity (L)</label><input class="sel" id="e-tank" type="number" inputmode="decimal" value="${v('tank')}" placeholder="optional"></div>
+    <div class="setf"><label>Low fuel alert (L)</label><input class="sel" id="e-low" type="number" inputmode="decimal" value="${v('low')}" placeholder="${S.lowFuel} (default)"></div>
+  </div>
+  <div class="setf"><label>Diesel requirement method</label><select class="sel" id="e-method">
+    <option value="consumption" ${c.method==='consumption'?'selected':''}>DG consumption − current fuel (default)</option>
+    <option value="tank" ${c.method==='tank'?'selected':''}>Fill tank to full (needs tank capacity)</option></select></div>
+  <div class="setf"><label>Operators at this site</label><div class="opts" id="e-ops">${OPS.map(o=>`<button type="button" data-op="${esc(o)}" class="${c.ops.includes(o)?'on':''}">${o}</button>`).join('')}</div></div>
+  <div class="setf"><label>WhatsApp number for this site's requests (optional)</label><input class="sel" id="e-wa" inputmode="tel" value="${esc(st.wa||'')}" placeholder="${esc(S.waNumber||'e.g. 919876543210')}"></div>
+  <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin:6px 0 4px"><input type="checkbox" id="e-hidden" ${st.hidden?'checked':''} style="width:20px;height:20px"> Hide this site from lists (records are kept)</label>
+  <div class="hint">Leave a box empty to use the default value from Settings.</div>
+  <div class="btns"><button class="btn b-gr" onclick="closeModal()">Cancel</button><button class="btn b-g" id="e-save">${I.save}Save</button></div>`);
+  $$('#e-ops [data-op]').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+  $('#e-save').onclick=async()=>{
+    const num=id=>{const x=$(id).value.trim();return x===''?undefined:+x};
+    const ops=$$('#e-ops .on').map(b=>b.dataset.op);
+    if(!ops.length)return toast('Select at least one operator');
+    const name=$('#e-name').value.trim();if(!name)return toast('Enter a site name');
+    const method=$('#e-method').value,tank=num('#e-tank');
+    if(method==='tank'&&!tank)return toast('Enter tank capacity for "Fill tank to full"');
+    Object.assign(st,{name,rate:num('#e-rate'),opening:num('#e-opening'),tank,low:num('#e-low'),method:method==='consumption'?undefined:method,ops:ops.length===OPS.length?undefined:ops,wa:$('#e-wa').value.trim()||undefined,hidden:$('#e-hidden').checked||undefined});
+    Object.keys(st).forEach(k=>st[k]===undefined&&delete st[k]);
+    await saveSiteConfig();closeModal();toast('Site settings saved');back?route():Settings();
+  };
+}
+
+/* ================= SETTINGS ================= */
+function Settings(){
+  render(header('Settings','')+`<div class="wrap">
+    <div class="card"><h3>Saved on this phone</h3>
+      <div class="hint" style="margin:0 0 12px">Records stay in this browser or Home Screen app. Save a backup in Files before clearing site data or switching devices.</div>
+      <div class="btns"><button class="btn b-g" id="s-json">${I.save}Backup JSON</button><button class="btn b-gr" id="s-imp">Restore JSON</button></div>
+      <input type="file" id="s-impf" accept=".json,application/json" hidden>
+      <div class="hint mt">${live().length} record${live().length===1?'':'s'} on this phone</div></div>
+    <div class="card"><h3>User</h3>
+      <div class="setf"><label>Your name (saved with every record)</label><input class="sel" id="s-user" value="${esc(S.user)}"></div>
+      <div class="setf"><label>Phone</label><input class="sel" id="s-phone" inputmode="tel" value="${esc(S.phone)}"></div>
+      <div class="setf"><label>Default WhatsApp number for requests (optional, with country code e.g. 919876543210)</label><input class="sel" id="s-wa" inputmode="tel" value="${esc(S.waNumber)}"></div></div>
+    <div class="card"><h3>Default values (all sites)</h3>
+      <div class="hint" style="margin:0 0 8px">Used for any site that doesn't have its own value in Site Settings.</div>
+      <div class="g2"><div class="setf"><label>Opening balance (L)</label><input class="sel" id="s-open" type="number" value="${S.openingDefault}"></div>
+      <div class="setf"><label>DG rate (L/Hr)</label><input class="sel" id="s-rate" type="number" step="0.1" value="${S.rate}"></div>
+      <div class="setf"><label>Low fuel alert (L)</label><input class="sel" id="s-low" type="number" value="${S.lowFuel}"></div></div></div>
+    <button class="btn b-g" id="s-save" style="width:100%">${I.save}Save Settings</button>
+    <div class="card mt"><h3>Site Settings (${activeSites().length} sites)</h3>
+      <div class="hint" style="margin:0 0 8px">Tap a site to set its own DG rate, opening balance, tank capacity, low-fuel alert, requirement method, operators and WhatsApp number.</div>
+      <ul class="slist" style="margin:0 -14px">${S.sites.map((st,i)=>{const c=siteCfg(st.id),own=['rate','opening','tank','low','method','ops','wa'].some(k=>st[k]!==undefined&&st[k]!==null&&st[k]!=='');
+        return `<li><a href="javascript:editSite('${st.id}')"><span class="num" style="${st.hidden?'background:#aab4ae':''}">${i+1}</span><span class="nm"><b>${esc(st.name)}${st.hidden?' (hidden)':''}</b><small>${c.rate} L/Hr · Open ${c.opening} L${c.tank?' · Tank '+c.tank+' L':''} · ${c.ops.length} operators${own?' · custom':''}</small></span><span class="ar">${I.chev}</span></a></li>`}).join('')}</ul>
+      <button class="btn b-gr mt" style="width:100%" id="s-add">+ Add new site</button></div>
+    <div class="card"><h3>Operators (${OPS.length})</h3>
+      <div class="hint" style="margin:0 0 8px">Adding here adds the operator to every site that uses the full list. To choose operators for one site, open that site above. Removing hides it from entry screens — old readings are kept.</div>
+      <div class="opts">${OPS.map(o=>`<button data-rmop="${esc(o)}" style="display:flex;align-items:center;gap:6px">${esc(o)} <span style="color:var(--r);font-weight:800">×</span></button>`).join('')}</div>
+      <div class="row mt"><input class="sel" id="s-newop" placeholder="New operator name" maxlength="30"><button class="btn b-g" style="flex:none;padding:10px 16px" id="s-addop">Add</button></div></div>
+    <div class="card"><h3>Data</h3>
+      <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
+    <div class="card"><h3>About</h3>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.3 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
+    ${footer(true)}
+  </div>`,'settings');
+  $('#s-save').onclick=()=>{
+    S.user=$('#s-user').value.trim();S.phone=$('#s-phone').value.trim();S.waNumber=$('#s-wa').value.trim();
+    const nv=(id,d)=>{const x=$(id).value.trim();return x!==''&&isNum(x)?+x:d};S.openingDefault=nv('#s-open',60);S.rate=nv('#s-rate',3.5)||3.5;S.lowFuel=nv('#s-low',30);
+    saveS();toast('Settings saved');Settings();
+  };
+  $('#s-addop').onclick=async()=>{const nm=cleanName($('#s-newop').value);if(!nm)return toast('Enter operator name');if(OPS.some(o=>o.toLowerCase()===nm.toLowerCase()))return toast(nm+' already exists');OPS.push(nm);S.operators=OPS.slice();await saveSiteConfig();toast(nm+' added');Settings()};
+  $$('[data-rmop]').forEach(b=>b.onclick=async()=>{const o=b.dataset.rmop;if(OPS.length<2)return toast('Keep at least one operator');if(!confirm(`Remove ${o} from all sites?\nPast ${o} readings stay in History and Excel.`))return;OPS.splice(OPS.indexOf(o),1);S.operators=OPS.slice();S.sites.forEach(st=>{if(Array.isArray(st.ops)){st.ops=st.ops.filter(x=>x!==o);if(!st.ops.length)delete st.ops}});await saveSiteConfig();toast(o+' removed');Settings()});
+  $('#s-add').onclick=async()=>{const nm=(prompt('New site name')||'').trim();if(!nm)return;const id='s'+Date.now().toString(36);S.sites.push({id,name:nm});await saveSiteConfig();toast('Site added');Settings();editSite(id)};
+  $('#s-json').onclick=()=>{
+    const b=new Blob([JSON.stringify({format:'field-record-local-1',settings:S,records:RECS},null,1)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(b);
+    a.download=`FieldRecord_backup_${dayOf(nowLocal())}.json`;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+  };
+  $('#s-imp').onclick=()=>$('#s-impf').click();
+  $('#s-impf').onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;e.target.value='';
+    try{
+      const j=JSON.parse(await f.text());
+      if(!Array.isArray(j.records)||!j.records.every(r=>r&&typeof r.id==='string'&&typeof r.type==='string'&&r.data&&typeof r.data==='object'))throw new Error('Choose a Field Record JSON backup.');
+      const changes=j.records.filter(r=>{const loc=RECS.find(x=>x.id===r.id);return !loc||(loc.updatedAt||0)<(r.updatedAt||0)});
+      const restoreSettings=!RECS.length&&j.format==='field-record-local-1'&&Array.isArray(j.settings?.sites);
+      if(!changes.length&&!restoreSettings)return toast('No new records in this backup.');
+      if(!confirm(`Restore ${changes.length} new or updated items${restoreSettings?' and settings':''} on this phone? Only use your own backup.`))return;
+      if(changes.length)await new Promise((resolve,reject)=>{
+        const tx=DB.db.transaction('records','readwrite');
+        tx.oncomplete=resolve;tx.onabort=()=>reject(tx.error||new Error('Could not save this backup.'));
+        const st=tx.objectStore('records');for(const r of changes)st.put(r);
+      });
+      if(restoreSettings)localStorage.setItem(keyFor('settings'),JSON.stringify(j.settings));
+      location.reload();
+    }catch(err){toast('Restore failed. Check the backup file and available space.')}
+  };
+  $('#s-sample').onclick=async()=>{if(!confirm('Add sample test records for Palliyadi (26/09/2026 – 29/10/2026)?'))return;await loadSample();toast('Sample data added – try Diesel Request › Palliyadi')};
+}
+async function loadSample(){
+  const sid='s1',nm=siteName(sid);
+  const mk=(id,type,dt,data,src)=>({id,type,site:sid,siteName:nm,dt,user:'Sample',phone:'',createdAt:Date.now(),deleted:false,data,src});
+  const rate=3.5;
+  const recs=[
+    mk('sample-d1','diesel','2026-09-26T10:00',{kwh:71657,dg:1084,piu:970,opening:60,filled:14,dgDiff:0,consumption:0,closing:74,rate,prev:null},{kwh:'MANUAL',dg:'MANUAL',piu:'MANUAL'}),
+    mk('sample-e1','energy','2026-09-26T10:05',{kwh:71657,kvah:72196,ops:sampleOps(0)},{kwh:'MANUAL',kvah:'MANUAL'}),
+    mk('sample-d2','diesel','2026-10-14T11:00',{kwh:74950,dg:1095,piu:981,opening:74,filled:0,dgDiff:11,consumption:38.5,closing:35.5,rate,prev:{dt:'2026-09-26T10:00',dg:1084,piu:970,closing:74}},{kwh:'MANUAL',dg:'MANUAL',piu:'MANUAL'}),
+    mk('sample-d3','diesel','2026-10-29T09:30',{kwh:78031,dg:1107,piu:993,opening:35.5,filled:44.5,dgDiff:12,consumption:42,closing:38,rate,prev:{dt:'2026-10-14T11:00',dg:1095,piu:981,closing:35.5}},{kwh:'MANUAL',dg:'MANUAL',piu:'MANUAL'}),
+    mk('sample-e2','energy','2026-10-29T09:40',{kwh:78031,kvah:78624,ops:sampleOps(1)},{kwh:'MANUAL',kvah:'MANUAL'})
+  ];
+  for(const r of recs)await putRec(r);
+}
+function sampleOps(k){const base={Airtel:[12.5,22],Vodafone:[10,18],BSNL:[11.2,20],Jio:[9.8,17.5]};const o={};OPS.forEach(op=>{if(!base[op])return;o[op]={};CHS.forEach(c=>{const [kw,a]=base[op];o[op][c]={kw:r2(kw-c*.4+k*.3),amp:r2(a-c*.6+k*.5)}})});return o}
+
+/* ================= BOOT ================= */
+(async function(){
+  try{await DB.open();RECS=await DB.all();applySiteConfig(RECS.find(r=>r.id==='config-sites'))}catch(e){$('#app').innerHTML='<div class="wrap"><h2>Storage unavailable</h2><p>Please allow website storage and reopen Field Record to save readings.</p><button class="btn b-g" onclick="location.reload()">Try again</button></div>';return}
+  route();
+  setTimeout(()=>autoPrice(),2500);
+  if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+})();
+</script>
+</body>
+</html>
