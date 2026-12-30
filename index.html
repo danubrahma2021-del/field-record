@@ -417,6 +417,7 @@ function route(){
   if(a==='dash')return Dashboard();
   if(a==='history')return History();
   if(a==='settings')return Settings();
+  if(a==='import')return ExcelImportPage();
   Home();
 }
 window.addEventListener('hashchange',route);
@@ -437,6 +438,7 @@ function Home(){
     <button class="mcard m-p" onclick="location.hash='#/travel'"><div class="ic">${I.scooter}</div><div><b>Travel &amp; Fuel</b><span>Scooter km, petrol fill-ups &amp; mileage</span></div><span class="ar">${I.chev}</span></button>
   </div>
   <div class="qs"><div><b>${activeSites().length}</b><span>Sites</span></div><div><b>${tD}</b><span>Diesel today</span></div><div><b>${tE}</b><span>Energy today</span></div></div>
+  ${!live().length?`<div class="wrap" style="padding-top:0"><a class="btn b-gr" href="#/import" style="text-decoration:none">${I.xls}Import Excel</a></div>`:''}
   ${!S.user?`<div class="wrap" style="padding-top:0"><div class="note">Tip: set your name in <a href="#/settings">Settings</a> so records show who entered them.</div></div>`:''}
   ${footer(false)}
   `,'home');
@@ -1737,7 +1739,7 @@ function History(){
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><small style="color:var(--m)">${list.length} record(s)</small>
     <button class="btn b-gr" style="flex:none;padding:8px 12px;font-size:13px" onclick="exportExcel(filtered())">${I.xls}Export Excel</button></div>
-    ${list.slice(0,300).map(r=>`<button class="rec" data-id="${r.id}"><span class="tg tg-${r.type}">${r.type.toUpperCase()}</span><span class="mid"><b>${r.type==="travel"?"Travel":r.type==="fuel"?"Petrol fill-up":esc(siteName(r.site))}</b><small>${r.type==="travel"?fmtD(r.data.day):fmtDT(r.dt)}${r.user?' · '+esc(r.user):''}${Object.values(r.src||{}).includes('EST')?' · has estimate':''}</small></span><span class="rt">${right(r)}</span></button>`).join('')||'<div class="empty">No records match the filter.</div>'}
+    ${list.map(r=>`<button class="rec" data-id="${r.id}"><span class="tg tg-${r.type}">${r.type.toUpperCase()}</span><span class="mid"><b>${r.type==="travel"?"Travel":r.type==="fuel"?"Petrol fill-up":esc(siteName(r.site))}</b><small>${r.type==="travel"?fmtD(r.data.day):fmtDT(r.dt)}${r.user?' · '+esc(r.user):''}${Object.values(r.src||{}).includes('EST')?' · has estimate':''}</small></span><span class="rt">${right(r)}</span></button>`).join('')||'<div class="empty">No records match the filter.</div>'}
   </div>`,'history');
   const re=()=>{HF.site=$('#hs').value;HF.type=$('#ht').value;HF.from=$('#hf').value;HF.to=$('#hto').value;History()};
   ['#hs','#ht','#hf','#hto'].forEach(s=>$(s).onchange=re);
@@ -1757,6 +1759,366 @@ function recDetail(id){
   <div class="btns">${r.type==='request'?`<button class="btn b-wa" id="rwa">${I.wa}Resend</button>`:''}<button class="btn b-r" id="del">Delete</button><button class="btn b-gr" onclick="closeModal()">Close</button></div>`);
   $('#del').onclick=async()=>{if(!confirm('Delete this record from this phone?'))return;r.deleted=true;await putRec(r);closeModal();toast('Record deleted');History()};
   if($('#rwa'))$('#rwa').onclick=()=>window.open(`https://wa.me/${(siteCfg(r.site).wa||'').replace(/\D/g,'')}?text=${encodeURIComponent(r.data.message)}`,'_blank');
+}
+
+/* Read the values in a Field Record XLSX locally. No macros, external links,
+   worksheet formulas, web uploads or third-party file readers. */
+async function readFieldWorkbook(buffer){
+  const fileError=()=>{throw new Error('Choose an original Field Record .xlsx export. The selected file could not be read.')};
+  if(buffer.byteLength<22||buffer.byteLength>24*1024*1024)fileError();
+  const data=new DataView(buffer),u16=i=>data.getUint16(i,true),u32=i=>data.getUint32(i,true);
+  const decode=bytes=>new TextDecoder().decode(bytes);
+  let end=buffer.byteLength-22;
+  while(end>Math.max(0,buffer.byteLength-65558)&&u32(end)!==0x06054b50)end--;
+  if(u32(end)!==0x06054b50||u16(end+10)>500)fileError();
+  let pos=u32(end+16),budget=32*1024*1024;
+  const items=new Map();
+  for(let i=0;i<u16(end+10);i++){
+    if(u32(pos)!==0x02014b50)fileError();
+    const fn=u16(pos+28),name=decode(new Uint8Array(buffer,pos+46,fn));
+    const method=u16(pos+10),packed=u32(pos+20),size=u32(pos+24),start=u32(pos+42);
+    if(u32(start)!==0x04034b50||items.has(name)||(budget-=size)<0||u16(pos+8)&1)fileError();
+    items.set(name,{method,packed,size,offset:start+30+u16(start+26)+u16(start+28)});
+    pos+=46+fn+u16(pos+30)+u16(pos+32);
+  }
+  const nodes=(root,tag)=>Array.from(root.getElementsByTagNameNS('*',tag));
+  async function xml(path){
+    const meta=items.get(path);if(!meta)fileError();
+    const {offset,packed,size,method}=meta;
+    let bytes=new Uint8Array(buffer,offset,packed);
+    if(method===8){
+      if(typeof DecompressionStream==='undefined')throw new Error('Use the original unmodified Excel export or a newer browser.');
+      const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      bytes=new Uint8Array(size);let n=0;
+      try{
+        for(;;){const {done,value}=await reader.read();if(done)break;
+          if(n+value.length>size)fileError();bytes.set(value,n);n+=value.length}
+      }finally{await reader.cancel().catch(()=>{})}
+      if(n!==size)fileError();
+    }else if(method!==0||packed!==size)fileError();
+    const str=decode(bytes);if(/<!DOCTYPE|<!ENTITY/i.test(str))fileError();
+    const doc=new DOMParser().parseFromString(str,'application/xml');
+    if(nodes(doc,'parsererror').length)fileError();
+    return doc;
+  }
+  const sheetList=nodes(await xml('xl/workbook.xml'),'sheet');
+  const targets=new Map(nodes(await xml('xl/_rels/workbook.xml.rels'),'Relationship').map(x=>[x.getAttribute('Id'),x.getAttribute('Target')]));
+  const stringNode=x=>nodes(x,'t').map(t=>t.textContent).join('');
+  const shared=items.has('xl/sharedStrings.xml')?nodes(await xml('xl/sharedStrings.xml'),'si').map(stringNode):[];
+  const book=Object.create(null);
+  for(const sheet of sheetList){
+    const name=sheet.getAttribute('name'),path=targets.get(sheet.getAttribute('r:id'))||'';
+    if(!/^(?:\/?xl\/)?worksheets\/sheet\d+\.xml$/.test(path)||!name||book[name])fileError();
+    const doc=await xml('xl/'+path.replace(/^\/?xl\//,''));
+    const rows=[];
+    for(const line of nodes(doc,'row')){
+      const row=[];
+      for(const cell of nodes(line,'c')){
+        if(nodes(cell,'f').length)throw new Error('Formulas are not supported. Use an unedited Field Record export.');
+        const type=cell.getAttribute('t')||'n',addr=cell.getAttribute('r')||'';
+        const col=/^([A-Z]{1,3})\d+$/.exec(addr);
+        if(!col)fileError();
+        let i=0;for(const ch of col[1])i=i*26+ch.charCodeAt(0)-64;
+        if(i>100)fileError();
+        let v=nodes(cell,'v')[0]?.textContent??'';
+        if(type==='s')v=shared[Number(v)]??'';
+        else if(type==='inlineStr')v=stringNode(cell);
+        else if(type==='n'&&v!=='')v=Number(v);
+        else if(type==='e')fileError();
+        while(row.length<i)row.push('');
+        row[i-1]=v;
+      }
+      if(row.some(x=>x!==''))rows.push(row);
+    }
+    if(rows.length)book[name]=rows;
+  }
+  return book;
+}
+
+/* Restore a Field Record export. One row per saved record, except for the
+   channel and trip tables, which belong to energy records and travel days. */
+function fieldRecordBackup(book) {
+  const bad=m=>{throw new Error(m)};
+  const need=(v,m)=>{if(!v)bad(m)};
+  const text=x=>String(x??'');
+  const num=x=>{if(x===''||x==null)return '';const n=Number(x);need(Number.isFinite(n),'A number in the export is invalid.');return n};
+  const day=x=>{
+    if(!x)return '';
+    const t=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text(x));
+    need(t,'Use the original Field Record export with DD/MM/YYYY dates.');
+    const d=t[3]+'-'+t[2]+'-'+t[1];
+    need(Number.isFinite(Date.parse(d))&&new Date(d).toISOString().slice(0,10)===d,'Invalid date in export.');
+    return d;
+  };
+  const clock=t=>{need(/^([01]\d|2[0-3]):[0-5]\d$/.test(t),'Invalid time in export.');return t};
+  const rows=(sheet,expected)=>{
+    const list=book[sheet];
+    if(!list)return [];
+    need(expected.every((h,i)=>!h||h===list[0]?.[i]),'Unexpected columns in '+sheet+'. Use the original Field Record Excel export.');
+    return list.slice(1).filter(row=>row.some(value=>value!==''&&value!=null));
+  };
+  const validID=s=>/^[a-zA-Z0-9_-]{1,90}$/.test(s)&&!['constructor','__proto__','prototype'].includes(s);
+  const validOp=s=>typeof s==='string'&&s.length<=30&&s.trim()!==''&&!/[<>&"'`\\/\[\]#$.]/.test(s)&&!(s in Object.prototype);
+  const master=rows('Site Master',['No','Site ID','Site Name','Active','Operators','Channels per Operator','DG Rate (L/Hr)','Opening Default (L)','Tank Capacity (L)','Low Fuel Alert (L)','Requirement Method','WhatsApp']);
+  need(master.length>0,'Select an Excel file exported from Field Record with a Site Master sheet.');
+  const sites=master.map(r=>{
+    const ops=text(r[4]).split(/,\s*/).filter(Boolean);
+    need(validID(r[1])&&r[2]&&ops.every(validOp)&&num(r[5])===4,'Unsupported site or operator in Site Master.');
+    return {id:text(r[1]),name:text(r[2]),ops,hidden:r[3]==='No',rate:num(r[6]),opening:num(r[7]),tank:num(r[8])||0,low:num(r[9]),method:r[10]==='Fill tank to full'?'tank':'consumption',wa:text(r[11])};
+  });
+  const byName=new Map(sites.map(s=>[s.name,s]));
+  need(byName.size===sites.length&&new Set(sites.map(s=>s.id)).size===sites.length,'Repeated site or site ID in Site Master.');
+  const site=n=>byName.get(n)||bad('A record has a site missing from Site Master.');
+  const records=[],seen=new Set(),people=new Set(),energy=new Map(),ids=['Record ID','Date','Time','Site'];
+  const save=(type,id,dt,s,user,data,src={})=>{
+    need(validID(id)&&!seen.has(id)&&id!=='config-sites','A record ID is missing or duplicated.');seen.add(id);
+    if(user)people.add(text(user));
+    const at=Date.parse(dt+':00+05:30');
+    need(Number.isFinite(at),'Unexpected record date.');
+    const rec={id,type,site:s?.id||'',siteName:s?.name||'',dt,user:text(user),phone:'',createdAt:at,updatedAt:at,deleted:false,data,src};
+    records.push(rec);return rec;
+  };
+  const fromRow=(kind,r,u,d,src)=>save(kind,text(r[0]),day(r[1])+'T'+clock(r[2]),site(r[3]),r[u],d,src);
+  const ref=(v,dt)=>num(v)===''?null:{v:num(v),dt};
+  const sources=(r,keys)=>Object.fromEntries(keys.map((k,i)=>{const a=text(r[5+2*i]);need(['MANUAL','OCR','EST',''].includes(a),'Unknown reading source.');return [k,a]}));
+  for(const r of rows('Diesel Filling Records',[...ids,'EB kWh','kWh Source','DG HMR','DG Source','PIU HMR','PIU Source','Prev Date','Prev kWh','Prev DG HMR','Prev PIU HMR','Opening (L)','Filled (L)','DG Hrs Diff','Consumption (L)','Closing (L)','Rate L/Hr','User','Phone','Email'])){
+    const prevDay=day(r[10]),prev=prevDay?{dt:prevDay,dg:num(r[12]),piu:num(r[13])}:null;
+    const rec=fromRow('diesel',r,20,{kwh:num(r[4]),dg:num(r[6]),piu:num(r[8]),opening:num(r[14]),filled:num(r[15]),dgDiff:num(r[16]),consumption:num(r[17]),closing:num(r[18]),rate:num(r[19]),prev,prevKwh:ref(r[11],'')},sources(r,['kwh','dg','piu']));
+    rec.phone=text(r[21]);rec.email=text(r[22]);
+  }
+  for(const r of rows('Energy Readings',[...ids,'EB kWh','kWh Source','EB kVAh','kVAh Source','DG HMR','DG Source','PIU HMR','PIU Source','Prev kWh','Prev kVAh','kWh Diff','kVAh Diff','User'])){
+    const rec=fromRow('energy',r,16,{kwh:num(r[4]),kvah:num(r[6]),dg:num(r[8]),piu:num(r[10]),prevKwh:ref(r[12],''),prevKvah:ref(r[13],''),ops:{}},sources(r,['kwh','kvah','dg','piu']));
+    energy.set(rec.id,rec);
+  }
+  const ordered=records.slice().sort((a,b)=>a.dt.localeCompare(b.dt)),cache=new Map(),diesels=new Map();
+  for(const rec of ordered){
+    const d=rec.data;
+    if(d.prev){
+      const p=diesels.get(rec.site+'|'+d.prev.dt);
+      if(p&&p.data.dg===d.prev.dg&&p.data.piu===d.prev.piu){d.prev.dt=p.dt;d.prev.closing=p.data.closing}
+    }
+    if(rec.type==='diesel')diesels.set(rec.site+'|'+rec.dt.slice(0,10),rec);
+    for(const [key,tag] of [['kwh','prevKwh'],['kvah','prevKvah'],['dg','prevDg'],['piu','prevPiu']]){
+      const field=rec.site+'|'+key;
+      if(d[tag])d[tag].dt=cache.get(field+'|'+d[tag].v)||'';
+      if(d[key]!==''&&d[key]!=null)cache.set(field+'|'+d[key],rec.dt);
+    }
+  }
+  const channels=Object.keys(book).filter(n=>book[n][0]?.[4]==='Channel'&&n.endsWith(' Records'));
+  const operators=[...new Set([...channels.map(x=>x.slice(0,-8)),...sites.flatMap(s=>s.ops)])];
+  need(operators.every(validOp),'Invalid operator sheet.');
+  for(const sheet of channels){
+    const op=sheet.slice(0,-8);
+    for(const r of rows(sheet,[...ids,'Channel','kW','kW Source','Amp','Amp Source','User'])){
+      const rec=energy.get(text(r[0])),m=/^CH([1-4])$/.exec(r[4]);
+      need(rec&&m&&rec.site===site(r[3]).id&&rec.dt===day(r[1])+'T'+clock(r[2]),'A channel in '+sheet+' has no matching energy reading.');
+      const n=m[1],group=rec.data.ops[op]||(rec.data.ops[op]={});
+      need(!group[n],'Duplicate operator channel in '+sheet+'.');
+      group[n]={kw:num(r[5]),amp:num(r[7])};
+      for(const [f,i] of [['kw',6],['amp',8]]){
+        need(['EST','MANUAL','OCR',''].includes(text(r[i])),'Invalid channel source.');
+        if(r[i])rec.src[op+'.'+n+'.'+f]=r[i];
+      }
+    }
+  }
+  for(const rec of energy.values()){
+    for(const o of site(rec.siteName).ops){
+      const g=rec.data.ops[o]||(rec.data.ops[o]={});
+      for(let n=1;n<=4;n++)if(!g[n])g[n]={kw:'',amp:''};
+    }
+  }
+  function snapshot(part){
+    const output={};
+    for(const [k,label] of [['kwh','EB kWh'],['kvah','EB kVAh'],['dg','DG HMR'],['piu','PIU HMR'],['fuel','Fuel level']]){
+      const line=(part||'').split('\n').find(l=>l.trim().startsWith(label+':'))||'';
+      const m=/^\s*(-?[\d,]+(?:\.\d+)?)/.exec(line.slice(line.indexOf(':')+1));
+      output[k]={v:m?num(m[1].replace(/,/g,'')):'',src:/\(Est\.\)/.test(line)?'EST':k==='fuel'?'CALC':''};
+    }
+    return output;
+  }
+  for(const r of rows('Diesel Request History',[...ids,'Current Date','Previous Date','kWh Cons','kVAh Cons','DG Hrs','PIU Hrs','Fuel Diff (L)','Filled (L)','DG Consumption (L)','Requirement (L)','Message','User'])){
+    const message=text(r[14]),parts=message.split(/\b(?:Current|Previous):/),rate=/DG Diesel Consumption \(([\d.]+) L\/Hr\)/.exec(message);
+    const calc={kwh:num(r[6]),kvah:num(r[7]),dg:num(r[8]),piu:num(r[9]),fuelDiff:num(r[10]),cons:num(r[12]),req:num(r[13]),rate:rate?num(rate[1]):'',method:site(r[3]).method,tank:site(r[3]).tank};
+    fromRow('request',r,15,{curDay:day(r[4]),prevDay:day(r[5]),cur:snapshot(parts[1]),prev:snapshot(parts[2]),filled:num(r[11]),calc,requirement:calc.req,message});
+  }
+  const prices=sheet=>rows(sheet,['Effective From','Price (Rs/L)','Source / Changed By']).map(r=>{
+    const from=day(r[0]),price=num(r[1]),user=text(r[2]);
+    need(from&&price>0,'Invalid price history.');
+    return {from,price,user,auto:/^Auto · /.test(user),at:Date.parse(from+'T00:00:00+05:30')};
+  }).sort((a,b)=>a.from.localeCompare(b.from));
+  const priceHistory=prices('Diesel Price History'),petrolHistory=prices('Petrol Price History');
+  const mode=x=>x==='Rupees'?'amount':'litres';
+  for(const [sheet,kind] of [['Diesel Allocation Records','allocation'],['Diesel Purchases','purchase'],['Diesel Filled','fill']]){
+    for(const r of rows(sheet,[...ids,'Litres','Price (Rs/L)','Amount (Rs)','Entered As','Remarks','User'])){
+      fromRow('stock',r,9,{kind,qty:num(r[4]),price:num(r[5]),amount:num(r[6]),mode:mode(r[7]),remarks:text(r[8])});
+    }
+  }
+  for(const r of rows('Diesel Transfer Records',['Record ID','Date','Time','From Site','To Site','Litres','Remarks','User'])){
+    const p=priceHistory.filter(x=>x.from<=day(r[1])).at(-1)?.price,qty=num(r[5]);
+    fromRow('stock',r,7,{kind:'transfer',to:site(r[4]).id,toName:r[4],qty,remarks:text(r[6]),mode:'litres',price:p??'',amount:p?Math.round(qty*p*100)/100:''});
+  }
+  const ledger=rows('Diesel Stock Transactions',['Date','Time','Site','Type','Litres (+in / -out)','Amount (Rs)','Price (Rs/L)','Entered As']);
+  let openingIdx=0;
+  for(const r of ledger.filter(x=>x[3]==='BALANCE')){
+    const dt=day(r[0])+'T'+clock(r[1]);
+    save('stock','balance-'+site(r[2]).id+'-'+dt.replace(/\D/g,'')+'-'+(++openingIdx),dt,site(r[2]),r[15],{kind:'opening',qty:num(r[4]),price:num(r[6]),amount:num(r[5]),mode:mode(r[7]),remarks:text(r[14])});
+  }
+  const stockAutoFill=ledger.some(r=>r[3]==='FILLED (DG)');
+  const user=people.size===1?[...people][0]:'';
+  const travelDaily=rows('Travel Daily',['Date','Timeline km','Manual km','Total km','Mileage (km/l)']);
+  const tripDays=new Map(),counted=new Set(),excluded=new Set(),ordinals=new Map();
+  function generated(prefix,dt){const a=prefix+'-'+dt.replace(/\D/g,'');const i=(ordinals.get(a)||0)+1;ordinals.set(a,i);return a+'-'+i}
+  for(const r of rows('Travel Trips',['Date','Start','End','Type','Km','Counted','Source','Purpose'])){
+    const date=day(r[0]),type=text(r[3]).toLowerCase().trim(),km=num(r[4]),source=text(r[6]);
+    if(type==='manual'){
+      const dt=date+'T12:00',od=/^Odometer ([\d.]+)-([\d.]+)/.exec(source);
+      save('travel',generated('manual',dt),dt,null,user,{kind:'manual',day:date,km,odoStart:od?num(od[1]):'',odoEnd:od?num(od[2]):'',purpose:text(r[7])});
+    }else{
+      need(/^[a-z0-9 _()-]{1,65}$/i.test(type)&&['Yes','No'].includes(r[5]),'Unrecognised travel type or count status.');
+      if(!tripDays.has(date))tripDays.set(date,[]);
+      const item={s:clock(r[1]),e:clock(r[2]),type,km};
+      if(r[5]==='Yes')counted.add(type);else{item.x=1;excluded.add(type)}
+      if(/estimated/i.test(source))item.est=1;
+      if(r[7])item.purpose=text(r[7]);
+      tripDays.get(date).push(item);
+    }
+  }
+  for(const [date,trips] of tripDays)save('travel','tl-'+date,date+'T23:59',null,user,{kind:'timeline',day:date,trips,file:'Field Record Excel'});
+  for(const r of rows('Petrol Fill-ups',['Date','Time','Litres','Price (Rs/L)','Amount (Rs)','Entered As','Odometer','Full Tank','Real Mileage (km/l)','Mileage Based On','Remarks'])){
+    const dt=day(r[0])+'T'+clock(r[1]);
+    save('fuel',generated('petrol',dt),dt,null,user,{litres:num(r[2]),price:num(r[3]),amount:num(r[4]),mode:mode(r[5]),odo:num(r[6]),full:r[7]!=='No',remarks:text(r[10])});
+  }
+  const travel={mileage:num(travelDaily.at(-1)?.[4])||45,vehicle:'Scooter',types:[...new Set([...counted,...['motorcycling','in passenger vehicle','in vehicle','driving','in two wheeler','unknown'].filter(t=>!excluded.has(t))])]};
+  if(!priceHistory.length)priceHistory.push({from:'2026-01-01',price:100.8,user:''});
+  if(!petrolHistory.length)petrolHistory.push({from:'2026-01-01',price:108.68,user:''});
+  const config={sites,operators,travel,priceHistory,petrolHistory,stockAutoFill,dieselPrice:priceHistory.at(-1).price,petrolPrice:petrolHistory.at(-1).price};
+  const settings={user,phone:'',waNumber:'',openingDefault:60,rate:3.5,lowFuel:30,...config};
+  for(const [history,name] of [[priceHistory,'autoInfo'],[petrolHistory,'autoPetrolInfo']]){
+    const rate=history.filter(p=>p.auto).at(-1);
+    if(rate)settings[name]={price:rate.price,date:rate.from,source:rate.user.replace(/^Auto · /,''),checked:rate.at};
+  }
+  records.sort((a,b)=>a.dt.localeCompare(b.dt));
+  const dt=records.at(-1)?.dt||'2026-01-01T00:00',stamp=Date.parse(dt+':00+05:30');
+  settings.sitesAt=stamp;
+  records.push({type:'config',id:'config-sites',dt,createdAt:stamp,updatedAt:stamp,site:'',siteName:'',user,deleted:false,src:{},data:config});
+  return {format:'field-record-local-1',source:'field-record-excel',settings,records};
+}
+
+/* Compare exports to local records before opening a write transaction. */
+function excelImportPlan(backup,existing,local){
+  const incoming=backup.records.filter(r=>r.type!=='config'),cfg=backup.settings;
+  const ids=new Set(existing.map(r=>r.id));
+  const identity=r=>['energy','diesel'].includes(r.type)?[r.type,r.site,dayOf(r.dt)].join('|')
+    :r.type==='fuel'?['fuel',r.dt,r.data.litres,r.data.amount,r.data.odo].join('|')
+    :r.type==='travel'&&r.data.kind==='timeline'?'travel|'+r.data.day:'';
+  const saved=new Set(existing.filter(r=>!r.deleted).map(identity).filter(Boolean));
+  const fresh=incoming.filter(r=>!ids.has(r.id)&&!saved.has(identity(r)));
+  const savedConfig=existing.find(r=>r.id==='config-sites');
+  const sites=cfg.sites.map(s=>{
+    const old=local.sites.find(v=>v.id===s.id);
+    if(!old)return s;
+    const normal=n=>String(n).replace(/\s*\(\d+\)\s*$/,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    if(normal(old.name)!==normal(s.name)&&(savedConfig||existing.some(r=>r.site===s.id)))
+      throw new Error('Site ID '+s.id+' has different names on this phone and in Excel. Check Site Settings before importing.');
+    if(!savedConfig)return s;
+    const edited={...s,...old};
+    if(normal(old.name)===normal(s.name)&&!old.name.includes('('))edited.name=s.name;
+    if(Array.isArray(old.ops))edited.ops=[...new Set([...old.ops,...s.ops])];
+    return edited;
+  });
+  if(savedConfig||existing.length)for(const st of local.sites)if(!sites.some(s=>s.id===st.id))sites.push(st);
+  const operators=[...new Set([...cfg.operators,...(local.operators||[])])];
+  const mergePrices=(previous,incoming)=>{
+    const result=[...incoming];
+    for(const row of previous||[]){
+      if(!result.some(p=>p.from===row.from&&(p.price===row.price||!row.auto)))result.push(row);
+    }
+    return result.sort((a,b)=>a.from.localeCompare(b.from));
+  };
+  const settings={...local,...cfg,sites,operators,user:local.user||cfg.user,phone:local.phone||'',waNumber:local.waNumber||'',
+    rate:local.rate,lowFuel:local.lowFuel,openingDefault:local.openingDefault,
+    priceHistory:mergePrices(local.priceHistory,cfg.priceHistory),petrolHistory:mergePrices(local.petrolHistory,cfg.petrolHistory)};
+  if(savedConfig&&local.travel)settings.travel={...local.travel,types:[...new Set([...(local.travel.types||[]),...cfg.travel.types])]};
+  if(typeof local.stockAutoFill==='boolean'&&savedConfig)settings.stockAutoFill=local.stockAutoFill;
+  for(const [key,label,arr] of [['autoInfo','dieselPrice','priceHistory'],['autoPetrolInfo','petrolPrice','petrolHistory']]){
+    if(local[key]&&local[key].date>(cfg[key]?.date||''))settings[key]=local[key];
+    settings[label]=settings[arr].at(-1)?.price||cfg[label];
+  }
+  return {fresh,settings,kept:incoming.length-fresh.length,hasConfig:!!savedConfig};
+}
+async function saveExcelImport(plan){
+  const settings=plan.settings,stamp=Math.max(Date.now(),(S.sitesAt||0)+1);
+  settings.sitesAt=stamp;
+  const data=Object.fromEntries(['sites','operators','priceHistory','petrolHistory','dieselPrice','petrolPrice','travel','stockAutoFill'].map(k=>[k,settings[k]]));
+  const config={id:'config-sites',type:'config',site:'',siteName:'',dt:nowLocal(),user:settings.user,createdAt:stamp,updatedAt:stamp,deleted:false,src:{},data};
+  const original=new Map(RECS.map(r=>[r.id,r.updatedAt]));
+  await new Promise((resolve,reject)=>{
+    const tx=DB.db.transaction('records','readwrite'),store=tx.objectStore('records');
+    const req=store.getAll();
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(new Error('Import was cancelled. Check available space and reopen the file.'));
+    req.onsuccess=()=>{
+      if(req.result.length!==original.size||req.result.some(r=>!original.has(r.id)||r.updatedAt!==original.get(r.id)))return tx.abort();
+      for(const r of plan.fresh)store.add(r);
+      store.put(config);
+    };
+  });
+  RECS=RECS.filter(r=>r.id!==config.id).concat(plan.fresh,[config]);
+  Object.assign(S,settings);
+  OPS.splice(0,OPS.length,...settings.operators);
+  saveS();
+}
+function ExcelImportPage(){
+  const saved=live().length;
+  render(header('Import Excel','#/settings')+`<div class="wrap">
+    <div class="card" style="border-color:var(--gb);background:var(--gl)">
+      <h3>Bring your records to this phone</h3>
+      <p style="font-size:14px;line-height:1.45;margin:6px 0 14px">Choose a Field Record Excel export (.xlsx) from Files. You can review the totals before saving.</p>
+      <input type="file" id="excelFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <button class="btn b-g" id="chooseExcel" style="width:100%">${I.xls}Choose Excel file</button>
+    </div>
+    <div id="importState" aria-live="polite">
+      <div class="card"><h3>On this phone</h3><div style="font-size:15px">${fmtN(saved)} saved record${saved===1?'':'s'}</div>
+      <p style="margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--m)">Your file is read on this device. Existing readings are kept. For a Home Screen app, open it from its icon and use Settings → Import Excel.</p></div>
+    </div></div>`,'settings');
+  const file=$('#excelFile'),choose=$('#chooseExcel'),area=$('#importState');
+  choose.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const f=file.files[0];file.value='';if(!f)return;
+    choose.disabled=true;
+    area.innerHTML='<div class="loader"><div class="spin"></div>Checking your workbook…</div>';
+    try{
+      if(f.size>24*1024*1024||!f.name.toLowerCase().endsWith('.xlsx'))throw new Error('Choose a Field Record .xlsx file under 24 MB.');
+      const backup=fieldRecordBackup(await readFieldWorkbook(await f.arrayBuffer()));
+      if(!area.isConnected)return;
+      const plan=excelImportPlan(backup,RECS,S);
+      const source=backup.records.filter(r=>r.type!=='config');
+      const count=k=>source.filter(r=>r.type===k).length;
+      const trips=source.reduce((n,r)=>n+(r.type==='travel'?(r.data.trips?.length||1):0),0);
+      const summary=[['Sites',backup.settings.sites.length],['Diesel fills',count('diesel')],['Energy readings',count('energy')],['Diesel requests',count('request')],['Stock entries',count('stock')],['Travel days / trips',count('travel')+' / '+trips],['Petrol fill-ups',count('fuel')]];
+      area.innerHTML=`<div class="card">
+        <div style="overflow-wrap:anywhere;font-size:13px;color:var(--m)">${esc(f.name)}</div>
+        <h3 style="font-size:21px;margin:7px 0">${plan.fresh.length?fmtN(plan.fresh.length)+' new records':'No new records'}</h3>
+        ${source.length?'<div class="hint">'+fmtD(source[0].dt)+' – '+fmtD(source.at(-1).dt)+'</div>':''}
+        <div class="dl">${summary.map(([name,n])=>'<span>'+name+'</span><b style="text-align:right">'+n+'</b>').join('')}</div>
+        <p style="font-size:13px;line-height:1.5;margin:12px 0">${plan.kept?fmtN(plan.kept)+' matching records will be skipped. ':''}Site details and prices come from Excel. Reports are calculated from the records.</p>
+        ${plan.fresh.length||!plan.hasConfig?'<button class="btn b-g" id="applyExcel" style="width:100%">'+(plan.fresh.length?'Import '+fmtN(plan.fresh.length)+' records':'Import site settings')+'</button>':'<a href="#/history" class="btn b-g" style="text-decoration:none">View history</a>'}
+      </div>`;
+      const button=$('#applyExcel');
+      if(button)button.onclick=async()=>{
+        button.disabled=true;choose.disabled=true;button.textContent='Saving…';
+        try{
+          await saveExcelImport(plan);
+          Object.assign(HF,{site:'',type:'',from:'',to:''});
+          if(!area.isConnected)return;
+          area.innerHTML=`<div class="card"><h3 style="color:var(--g)">Import complete</h3><p>${fmtN(plan.fresh.length)} records added. ${fmtN(live().length)} saved on this phone.</p>
+            <a class="btn b-g" href="#/history" style="text-decoration:none">View history</a><p class="hint mt">Use Settings → Backup JSON to keep a copy in Files.</p></div>`;
+        }catch(e){area.innerHTML='<div class="warn">'+esc(e.message||'Reopen the app and check storage before trying again.')+'</div>'}
+        finally{choose.disabled=false}
+      };
+    }catch(e){area.innerHTML='<div class="warn">'+esc(e.message||'Unable to read this Excel export.')+'</div>'}
+    finally{choose.disabled=false}
+  };
 }
 
 /* ================= EXCEL EXPORT ================= */
@@ -1856,7 +2218,8 @@ function Settings(){
   render(header('Settings','')+`<div class="wrap">
     <div class="card"><h3>Saved on this phone</h3>
       <div class="hint" style="margin:0 0 12px">Records stay in this browser or Home Screen app. Save a backup in Files before clearing site data or switching devices.</div>
-      <div class="btns"><button class="btn b-g" id="s-json">${I.save}Backup JSON</button><button class="btn b-gr" id="s-imp">Restore JSON</button></div>
+      <a class="btn b-g" href="#/import" style="text-decoration:none">${I.xls}Import Excel</a>
+      <div class="btns"><button class="btn b-gr" id="s-json">${I.save}Backup JSON</button><button class="btn b-gr" id="s-imp">Restore JSON</button></div>
       <input type="file" id="s-impf" accept=".json,application/json" hidden>
       <div class="hint mt">${live().length} record${live().length===1?'':'s'} on this phone</div></div>
     <div class="card"><h3>User</h3>
@@ -1881,7 +2244,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.3 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.4 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
