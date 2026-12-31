@@ -213,6 +213,21 @@ textarea.msg[readonly]{background:#f6f9f7}
 .dr-path>div{padding:4px 0;color:var(--g);font-weight:600}.dr-path>div:nth-of-type(2){padding-left:14px}.dr-path>div:nth-of-type(3){padding-left:28px}.dr-path>div:nth-of-type(4){padding-left:42px}
 .dr-split{display:flex;justify-content:space-between;gap:10px;align-items:center}.dr-split h3{margin:0}.dr-split small{font-weight:700;color:var(--g);background:var(--gl);border-radius:16px;padding:3px 9px;flex:none}
 .dr-split small.dr-attn{color:var(--y);background:var(--yl)}.dr-entry{margin-top:10px}.dr-entry p{font-size:13px}
+
+.dr-last{background:#fff;border:1px solid var(--gb);border-radius:15px;overflow:hidden;margin-bottom:10px;font-size:13px}
+.dr-last header,.dr-meters{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:10px 12px}
+.dr-last header{background:var(--gl);color:var(--g)}.dr-last header span{font-weight:600;font-size:12px}
+.dr-meters{display:grid;grid-template-columns:1fr 1fr;line-height:1.5}.dr-last table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.dr-last td,.dr-last th{padding:7px 9px;border-top:1px solid var(--gb);text-align:right;color:var(--g);background:#fff;word-break:normal}
+.dr-last th{text-align:left;overflow-wrap:anywhere}.dr-wait{padding:9px 12px;color:#7c4105;background:#fff5df;font-size:13px}
+.dr-view .dr-current{font-size:16px;line-height:1.4;display:block;margin-top:8px}.dr-entry .dr-values{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin:10px 0;font-size:14px}
+.dr-entry .dr-values b{text-align:right}.dr-entry .dr-values .held{color:#87450b}
+.dr-view .dr-paste{width:100%;height:6em;margin-top:8px;font:inherit;font-size:16px;line-height:1.4;min-height:7em;resize:vertical}
+
+.dr-latest{display:block;color:var(--g);padding:9px 12px;border-top:1px solid var(--gb);font-weight:600}
+.dr-last .dr-meters span{overflow-wrap:anywhere}.dr-view #drActivity{scroll-margin-top:76px}
+.dr-entry .dr-values span{overflow-wrap:anywhere}.dr-entry .dr-values b{font-variant-numeric:tabular-nums}
+@media(max-width:359px){.dr-entry .dr-values b{font-size:12px}.dr-last td,.dr-last th{padding:7px 5px;font-size:12px}.dr-last .dr-meters{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -221,7 +236,7 @@ textarea.msg[readonly]{background:#f6f9f7}
 <div id="toast"></div>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
 <script type="text/plain" id="driveScript">
-// Field Record | Private energy screenshot scanner | v1.8
+// Field Record | Private energy screenshot scanner | v1.9
 // Run startFieldRecord in your own private Apps Script project with Drive API v3 enabled.
 // No web deployment, remote requests or phone credentials. Run stopFieldRecord to stop.
 const FR_ROOT = 'Field Record';
@@ -342,7 +357,7 @@ function frFolders_(root,warn){
     g.files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})||a.createdTime.localeCompare(b.createdTime)||a.id.localeCompare(b.id));
     const seen=new Set();
     g.files=g.files.filter(f=>{const k=f.md5Checksum||f.id;if(seen.has(k))return false;seen.add(k);return true});
-    g.version=frHash_(JSON.stringify([g.site,g.day,g.files.map(f=>f.md5Checksum||f.id+f.modifiedTime)]));
+    g.version=frHash_(JSON.stringify(["operator-v2",g.site,g.day,g.files.map(f=>f.md5Checksum||f.id+f.modifiedTime)]));
     groups.push(g);
   }
   return groups.sort((a,b)=>a.day.localeCompare(b.day)||a.site.localeCompare(b.site));
@@ -370,6 +385,7 @@ function frRead_(f,parent){
 
 // Parse each date folder as one form. Keep repeated values only when they agree.
 function frParse_(g,pages){
+  pages=pages.map(channelFormLabels);
   const warnings=new Set(),meters={},fields=new Map(),stamps=new Set(),sites=new Set();
   const check=new Map(),channels=new Map();
   const note=x=>warnings.add(x);
@@ -407,7 +423,7 @@ function frParse_(g,pages){
   if(sites.size>1)note('Multiple site names on the screenshots.');
   if(stamps.size>1)note('Multiple reading times.');
   const cleaned=[...new Set(pages.map(p=>p.replace(/\r/g,'').replace(/\u000c/g,'\n')))];
-  const items=parseOps(cleaned.join('\f'));
+  const items=parseOps(cleaned.join('\f'),true);
   for(const {op,ch,f,v,partial} of items){
     if(partial||!op||!['1','2','3','4'].includes(String(+ch))){note('Check the operator, channel and DC load.');continue}
     const key=op+' CH'+Number(ch);
@@ -418,6 +434,9 @@ function frParse_(g,pages){
   for(const [k,c] of channels)for(const f of ['kw','amp']){
     const key=k+' '+f;
     if(fields.has(key)&&!check.has(key))c[f]=fields.get(key);
+  }
+  for(const [key,c] of channels){
+    if(c.kw==null||c.amp==null)note('Check '+key+' for a missing '+(c.kw==null?'kWh reading.':'DC load.'));
   }
   if(!Object.keys(meters).length&&!channels.size)note('No energy readings found.');
   if(!items.length&&cleaned.some(p=>/\b(?:DCEM|select channel no|DC load in amps)\b/i.test(p)))note('Could not identify the operator channel.');
@@ -499,6 +518,12 @@ function shotDecimal(raw){
   const s=raw.includes('.')?raw.replace(/,/g,''):raw.replace(',','.');
   return s.startsWith('.')?'0'+s:s;
 }
+// A form row can be called "Channel 2 No." while the selected physical channel is 4.
+function channelFormLabels(page){
+  return page.replace(/[★☆✱✲✳✴✵✶✷✸✹✺✻✼✽✾✿❋❊❉⁎∗⋆⭑⭒＊]\uFE0F?/gu,'*')
+    .replace(/\bselect\s+chan+e[l1i]\s*[1-4]\s*(?:n[o0]\b\.?|number\b)/gi,'Select Channel No.')
+    .replace(/\b(DC\s*EM\s+Reading\s+in\s+K\s*W\s*H)\s+for\s+(?:[A-Za-z][A-Za-z01]{1,14}\s*){1,2}[1-4]\b/gi,'$1');
+}
 function operatorText(raw){
   return raw.replace(/^[\s\S]*?\bENERGY READING\s*\n/i,'').replace(/\bSUBMIT\s+SAVE\b[\s\S]*$/i,'').normalize('NFKC').replace(/[\u0000-\u0008\r]/g,' ').replace(/[\u2010-\u2015]/g,'-')
     .replace(/\bamp(?:ere)?\s*\(s\)/gi,'Amps')
@@ -563,7 +588,7 @@ function orderOperatorScreens(pages){
     return [...other,...head,...middle,...tail];
   return pages;
 }
-function parseOps(text){
+function parseOps(text,ordered=false){
   const aliases=['Bharti Airtel','Reliance Jio','Vodafone Idea','Airtel','AirteI','Airte1','Bharti','BAL','BSNL','BSN1','BSNi','Jio','Ji0','RJIL','RJ1L','RJlL','RJII','RJio','Reliance','Vodafone','Voda','Vi','VIL','VlL','V1L','VII','Idea','Tata','TTSL','TTML','TCL','TTL'];
   const names=[...new Set([...OPS,...aliases])].filter(Boolean).sort((a,b)=>b.length-a.length).map(escapePattern).join('|');
   const ch=String.raw`(?:select\s*)?(?:chan+e[l1i]|ch)\s*(?:n[o0]\.?|number|#)?[\s.:=*()|\[\]#-]*`;
@@ -576,7 +601,8 @@ function parseOps(text){
   const result=[];
   let op='',channel='',have=new Set(),ignore=false;
   function reset(){channel='';have.clear()}
-  for(const page of orderOperatorScreens(text.split('\f'))){
+  const pages=text.split('\f').map(channelFormLabels);
+  for(const page of (ordered?pages:orderOperatorScreens(pages))){
     if(/\b(?:EB Cumulative|DG Running Hours|EB Power Factor|Diesel Tank Balance)\b/i.test(page)&&!/select\s+channel|DCEM|DC\s+load|\bCH\s*\d/i.test(page))continue;
     // Keep context for a field that continues at the top of the next screenshot.
     if(have.size===2)reset();
@@ -845,8 +871,12 @@ function route(){
   const [a,b]=p;
   if(!a)return Home();
   if(a==='diesel')return b?DieselPage(b):SiteList('diesel');
-  if(a==='energy')return b?EnergyPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null):SiteList('energy');
-  if(a==='drive')return driveEnergy.page();
+  if(a==='energy')return b?EnergyPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null,p[2]==='saved'?p[3]:''):SiteList('energy');
+  if(a==='drive'){
+    let sid='';try{sid=decodeURIComponent(b||'')}catch{}
+    if(b&&!activeSites().some(site=>site.id===sid))return SiteList('energy');
+    return driveEnergy.page(sid);
+  }
   if(a==='request')return b?RequestPage(b):SiteList('request');
   if(a==='msg')return MsgPage();
   if(a==='stock')return b?StockSite(b):StockHome();
@@ -1010,6 +1040,12 @@ function shotDecimal(raw){
   const s=raw.includes('.')?raw.replace(/,/g,''):raw.replace(',','.');
   return s.startsWith('.')?'0'+s:s;
 }
+// A form row can be called "Channel 2 No." while the selected physical channel is 4.
+function channelFormLabels(page){
+  return page.replace(/[★☆✱✲✳✴✵✶✷✸✹✺✻✼✽✾✿❋❊❉⁎∗⋆⭑⭒＊]\uFE0F?/gu,'*')
+    .replace(/\bselect\s+chan+e[l1i]\s*[1-4]\s*(?:n[o0]\b\.?|number\b)/gi,'Select Channel No.')
+    .replace(/\b(DC\s*EM\s+Reading\s+in\s+K\s*W\s*H)\s+for\s+(?:[A-Za-z][A-Za-z01]{1,14}\s*){1,2}[1-4]\b/gi,'$1');
+}
 function operatorText(raw){
   return raw.replace(/^[\s\S]*?\bENERGY READING\s*\n/i,'').replace(/\bSUBMIT\s+SAVE\b[\s\S]*$/i,'').normalize('NFKC').replace(/[\u0000-\u0008\r]/g,' ').replace(/[\u2010-\u2015]/g,'-')
     .replace(/\bamp(?:ere)?\s*\(s\)/gi,'Amps')
@@ -1074,7 +1110,7 @@ function orderOperatorScreens(pages){
     return [...other,...head,...middle,...tail];
   return pages;
 }
-function parseOps(text){
+function parseOps(text,ordered=false){
   const aliases=['Bharti Airtel','Reliance Jio','Vodafone Idea','Airtel','AirteI','Airte1','Bharti','BAL','BSNL','BSN1','BSNi','Jio','Ji0','RJIL','RJ1L','RJlL','RJII','RJio','Reliance','Vodafone','Voda','Vi','VIL','VlL','V1L','VII','Idea','Tata','TTSL','TTML','TCL','TTL'];
   const names=[...new Set([...OPS,...aliases])].filter(Boolean).sort((a,b)=>b.length-a.length).map(escapePattern).join('|');
   const ch=String.raw`(?:select\s*)?(?:chan+e[l1i]|ch)\s*(?:n[o0]\.?|number|#)?[\s.:=*()|\[\]#-]*`;
@@ -1087,7 +1123,8 @@ function parseOps(text){
   const result=[];
   let op='',channel='',have=new Set(),ignore=false;
   function reset(){channel='';have.clear()}
-  for(const page of orderOperatorScreens(text.split('\f'))){
+  const pages=text.split('\f').map(channelFormLabels);
+  for(const page of (ordered?pages:orderOperatorScreens(pages))){
     if(/\b(?:EB Cumulative|DG Running Hours|EB Power Factor|Diesel Tank Balance)\b/i.test(page)&&!/select\s+channel|DCEM|DC\s+load|\bCH\s*\d/i.test(page))continue;
     // Keep context for a field that continues at the top of the next screenshot.
     if(have.size===2)reset();
@@ -1297,7 +1334,7 @@ function DieselPage(sid){
 }
 
 /* ================= ENERGY PAGE ================= */
-function EnergyPage(sid,driveDraft=null){
+function EnergyPage(sid,driveDraft=null,savedDay=''){
   const site=siteById(sid);if(!site)return SiteList('energy');preloadOCR();const SOPS=siteCfg(sid).ops.slice();
   const F={dt:nowLocal(),kwh:'',kvah:'',dg:'',piu:'',src:{},ops:{}};
   const initOp=o=>{if(!F.ops[o]){F.ops[o]={};CHS.forEach(c=>F.ops[o][c]={kw:'',amp:''})}};
@@ -1387,6 +1424,8 @@ function EnergyPage(sid,driveDraft=null){
     $('#opok').onclick=()=>done($('#newop').value);
   }
   render(header('Energy Reading - '+site.name,'#/energy')+`<div class="wrap">
+    ${driveDraft?'':driveEnergy.siteStatus(sid,savedDay)}
+    <div class="sec-t">${driveDraft?'Review reading':'New reading'}</div>
     <div class="info b" id="pinfo"></div>
     ${driveNote}${shotBox(true)}
     <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
@@ -1494,6 +1533,16 @@ function EnergyPage(sid,driveDraft=null){
         return toast(o+' CH'+c+' kWh cannot be negative.');
       }
     }
+    const drops=[];
+    const previous=recsOf(sid,'energy').filter(r=>dayOf(r.dt)<dayOf(F.dt)).reverse();
+    for(const o of SOPS)for(const c of CHS){
+      const v=F.ops[o][c].kw;
+      if(!isNum(v))continue;
+      const old=previous.find(r=>isNum(r.data.ops?.[o]?.[c]?.kw))?.data.ops[o][c].kw;
+      if(isNum(old)&&+v<+old)drops.push(o+' CH'+c+' · '+fmtN(old)+' → '+fmtN(v)+' kWh');
+      else if(driveDraft?.fields.some(f=>f.op===o&&f.ch===c&&f.key==='kw'&&f.check&&f.value===+v))drops.push(o+' CH'+c+' · '+fmtN(v)+' kWh');
+    }
+    if(drops.length&&!confirm('Verify these channel readings before saving.\n\n'+drops.join('\n')+'\n\nContinue only if you checked the meter or confirmed a reset.'))return;
     const anyOp=SOPS.some(o=>CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp)));
     if(!['kwh','kvah','dg','piu'].some(k=>isNum(F[k]))&&!anyOp)return toast('Nothing to save – enter at least one reading');
     if($$('.inp.bad').length&&!confirm('Some readings are lower than previous (meter reset/replaced?). Save anyway?'))return;
@@ -2952,7 +3001,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.8 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.9 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3041,7 +3090,41 @@ const driveEnergy=(()=>{
       if(!channels[f.ch])channels[f.ch]={kw:'',amp:''};
       channels[f.ch][f.key]=f.value;
     }else r.data[f.key]=f.value;
-    r.src[fkey(f)]='OCR';
+    r.src[fkey(f)]=f.pasted?'MANUAL':'OCR';
+  }
+  // Local paste uses the same checks and preview as the private Drive file.
+  // A trailing ? keeps a cumulative channel value for explicit review on a new device too.
+  function pasteInput(raw){
+    const text=raw.trim();
+    if(!text||text.length>8000)throw Error('Paste one site reading.');
+    const [site,stamp='',main='',...ops]=text.split('|').map(v=>v.trim());
+    const date=stamp.match(/^(\d\d)-(\d\d)-(20\d\d)\s+([01]\d|2[0-3]):([0-5]\d)$/);
+    if(!site||site.length>120||!date||ops.length>100)throw Error('Use the site name and DD-MM-YYYY HH:MM.');
+    const day=date[3]+'-'+date[2]+'-'+date[1];
+    if(!validDay(day)||day>dayOf(nowLocal()))throw Error('Check the reading date on your phone.');
+    const input={site,day,time:date[4]+':'+date[5],version:'paste-'+uid(),meters:{},channels:[],warnings:[],pasted:true};
+    function number(entry,key,value){
+      if(value==='-')return;
+      if(!/^\d{1,9}(?:\.\d{1,4})?$/.test(value)||!nval(Number(value)))throw Error('Use a non-negative number or a dash for each missing value.');
+      entry[key]=Number(value);
+    }
+    const values=main.split(/\s+/);
+    if(values.length!==4)throw Error('Enter four meter values in order, using a dash for blank fields.');
+    Object.keys(labels).forEach((k,i)=>number(input.meters,k,values[i]));
+    const used=new Set();
+    for(const line of ops){
+      const match=line.match(/^(.{1,60}?)\s+([1-4])\s+(\S+)\s+(\S+)$/);
+      if(!match)throw Error('Check each operator name, channel number, kWh and amps.');
+      const [,name,ch,kw,amp]=match,op=opKey(name),id=op+'|'+ch;
+      if(!op||used.has(id))throw Error('Use each operator and channel only once.');
+      used.add(id);
+      const c={op,ch:+ch,check:kw.endsWith('?')};
+      number(c,'kw',kw.replace(/\?$/,''));number(c,'amp',amp);
+      if(c.kw==null&&(c.check||c.amp==null))throw Error('Enter a channel reading or amps.');
+      input.channels.push(c);
+    }
+    if(!ops.length&&!Object.keys(input.meters).length)throw Error('Enter at least one reading.');
+    return {inputs:[input],meta:{notes:[],pending:0,checked:0}};
   }
   function unpack(input){
     const site=resolveSite(input.site);
@@ -3049,15 +3132,16 @@ const driveEnergy=(()=>{
       version:input.version,fields:[],reasons:[],status:'review'};
     const note=x=>item.reasons.push(String(x).slice(0,180));
     if(!site){note('Use one matching site name and check any site number.');return item}
-    if(input.siteLabel&&resolveSite(input.siteLabel)?.id!==site.id)note('The screenshot names a different site.');
-    if(!validDay(item.day)||item.day>dayOf(nowLocal()))note('Check the date folder.');
-    if(item.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time))note('Check the time.');
+    if(input.siteLabel&&resolveSite(input.siteLabel)?.id!==site.id){note('The screenshot names a different site. Check the site folder.');return item}
+    if(!validDay(item.day)||item.day>dayOf(nowLocal())){note('Check the date folder.');return item}
+    if(item.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)){note('Check the time.');return item}
     for(const warning of input.warnings||[])note(warning);
     const seen=new Map();
     function add(f){
       if(!nval(f.value)){note('Invalid '+getLabel(f)+'.');return}
       const k=fkey(f);
       if(seen.has(k)){if(seen.get(k)!==f.value)note('Different values for '+getLabel(f)+'.');return}
+      if(input.pasted)f.pasted=true;
       seen.set(k,f.value);item.fields.push(f);
     }
     for(const key of Object.keys(labels)){
@@ -3068,7 +3152,8 @@ const driveEnergy=(()=>{
       if(names.length!==1||!CHS.includes(channel.ch)){
         note('Check '+String(channel.op).toUpperCase()+' CH'+channel.ch+' in Site Settings.');continue
       }
-      for(const key of ['kw','amp'])if(Object.hasOwn(channel,key))add({op:names[0],ch:channel.ch,key,value:channel[key]});
+      if(!input.pasted&&(!Object.hasOwn(channel,'kw')||!Object.hasOwn(channel,'amp')))item.incomplete=true;
+      for(const key of ['kw','amp'])if(Object.hasOwn(channel,key))add({op:names[0],ch:channel.ch,key,value:channel[key],check:key==='kw'&&channel.check===true});
     }
     if(!item.fields.length&&!item.reasons.length)note('No readings found.');
     return item;
@@ -3096,7 +3181,6 @@ const driveEnergy=(()=>{
     for(const x of items){
       if(!x.sid)continue;
       if(counts.get(x.id)>1){x.reasons.push('Two Drive folders match this site and day.');continue}
-      if(log.seen[x.id]===x.version){x.status='unchanged';continue}
       if(x.reasons.length)continue;
       const rows=all.filter(r=>r.site===x.sid&&['diesel','energy'].includes(r.type));
       const hist=rows.filter(r=>!r.deleted).sort((a,b)=>a.dt.localeCompare(b.dt));
@@ -3104,25 +3188,34 @@ const driveEnergy=(()=>{
       const saved=same.filter(r=>!r.deleted);
       if(saved.length>1||(!saved.length&&same.length)){x.reasons.push('Check the duplicate or deleted record in History.');continue}
       const original=saved[0];
+      if(original&&log.seen[x.id]===x.version){x.status='unchanged';continue}
       const rec=original?JSON.parse(JSON.stringify(original)):makeRecord(siteById(x.sid),x.day,x.time,hist);
       rec.src=rec.src||{};
       let added=0;
+      x.held=[];
       for(const f of x.fields){
         const old=get(rec,f),lbl=getLabel(f);
         if(isNum(old)){
-          if(+old!==f.value)x.reasons.push(lbl+' is '+old+' on this phone and '+f.value+' in Drive.');
+          if(+old!==f.value)x.reasons.push(lbl+' is '+old+' on this phone and '+f.value+' in the import.');
           continue;
         }
         if(f.key!=='amp'){
           const measured=hist.filter(r=>(!f.op||r.type==='energy')&&isNum(get(r,f)));
           const prev=measured.filter(r=>dayOf(r.dt)<x.day).pop();
           const next=measured.find(r=>dayOf(r.dt)>x.day);
-          if(prev&&f.value<+get(prev,f)){x.reasons.push(lbl+' is below the earlier '+get(prev,f)+'.');continue}
+          if(prev&&f.value<+get(prev,f)){
+            if(f.op&&f.key==='kw')x.held.push(fkey(f));
+            x.reasons.push(lbl+' is '+fmtN(f.value)+', below '+fmtN(get(prev,f))+' on '+fmtD(prev.dt)+'.');continue
+          }
           if(next&&f.value>+get(next,f)){x.reasons.push(lbl+' is above the later '+get(next,f)+'.');continue}
+          if(f.check){x.held.push(fkey(f));x.reasons.push('Confirm '+lbl+' on the meter before saving '+fmtN(f.value)+'.');continue}
         }
         set(rec,f);added++;
       }
-      if(x.reasons.length)continue;
+      // Only an operator drop can be left out of a partially saved reading.
+      // Other warnings, duplicates, date errors and same-day conflicts still hold the whole row.
+      const partial=x.held.length>0&&x.held.length===x.reasons.length&&added>0;
+      if(x.reasons.length&&!partial)continue;
       if(added||(original?.drive?.folderDateOnly&&x.time)){
         rec.updatedAt=Date.now();
         rec.drive={version:x.version,folderDateOnly:original?!!original.drive?.folderDateOnly:!x.time};
@@ -3130,6 +3223,7 @@ const driveEnergy=(()=>{
         writes.push(rec);
         if(original)all[all.indexOf(original)]=rec;
         else all.push(rec);
+        if(partial){x.savedCount=added;continue}
         x.status=original?'filled':'added';
       }else x.status='unchanged';
       log.seen[x.id]=x.version;
@@ -3170,6 +3264,32 @@ const driveEnergy=(()=>{
     const state=n?n+' to review':log.at?'Last import '+fmtDT(log.at):'Import a private readings file';
     return '<a href="#/drive" class="dr-link">'+icon+'<span><b>Google Drive screenshots</b><small data-drive-status>'+esc(state)+'</small></span>'+I.chev+'</a>';
   }
+  function siteStatus(sid,savedDay=''){
+    const log=journal(),pending=log.rows.filter(x=>x.sid===sid&&x.status==='review').length;
+    const records=recsOf(sid,'energy'),latest=records.at(-1);
+    const last=records.find(r=>dayOf(r.dt)===savedDay)||latest;
+    const actions='<a class="dr-link" href="#/drive/'+esc(encodeURIComponent(sid))+'">'+icon+
+      '<span><b>Import from Drive</b><small>'+(pending?pending+' to review · ':'')+'Choose your file or paste readings</small></span>'+I.chev+'</a>';
+    if(!last)return actions+'<div class="hint">No energy readings saved on this phone for this site.</div>';
+    const channels=[];
+    for(const [name,values] of Object.entries(last.data.ops||{})){
+      for(const n of CHS){
+        const pair=values?.[n];
+        if(!pair||(!isNum(pair.kw)&&!isNum(pair.amp)))continue;
+        const k=name+'.'+n+'.';
+        const kWh=isNum(pair.kw)?fmtN(pair.kw)+' kWh'+(last.src?.[k+'kw']==='EST'?' (est.)':''):'—';
+        const amps=isNum(pair.amp)?fmtN(pair.amp)+' A'+(last.src?.[k+'amp']==='COPIED'?' (copied)':''):'—';
+        channels.push('<tr><th scope="row">'+esc(name)+' CH'+n+'</th><td>'+kWh+'</td><td>'+amps+'</td></tr>');
+      }
+    }
+    const meters=Object.entries(labels).filter(([k])=>isNum(last.data[k])).map(([k,label])=>
+      '<span>'+label+' <b>'+fmtN(last.data[k])+'</b>'+(last.src?.[k]==='EST'?' (est.)':'')+'</span>');
+    return '<section class="dr-last"><header><b>'+(last===latest?'Latest on this phone':'Saved on this phone')+'</b><span>'+esc(fmtDT(last.dt))+'</span></header>'+
+      (meters.length?'<div class="dr-meters">'+meters.join('')+'</div>':'')+
+      (channels.length?'<table aria-label="Saved operator readings"><tbody>'+channels.join('')+'</tbody></table>':'')+
+      (last!==latest?'<a class="dr-latest" href="#/energy/'+esc(encodeURIComponent(sid))+'">Latest reading · '+esc(fmtDT(latest.dt))+'</a>':'')+
+      (pending?'<div class="dr-wait">Check pending values in Drive import.</div>':'')+'</section>'+actions;
+  }
   function activity(log){
     const el=$('#drActivity');if(!el)return;
     const actions={review:'Review needed',added:'Added',filled:'Updated',unchanged:'Already saved'};
@@ -3178,20 +3298,30 @@ const driveEnergy=(()=>{
     const ready=log.rows.filter(x=>x.status==='added'||x.status==='filled').length;
     const held=log.rows.filter(x=>x.status==='review').length;
     const same=log.rows.length-ready-held;
+    const parts=log.rows.filter(x=>x.status==='review'&&x.savedCount);
+    const saveCount=parts.reduce((sum,x)=>sum+x.savedCount,0);
+    const totalHeld=parts.reduce((sum,x)=>sum+x.held.length,0);
+    const applyLabel=saveCount?(ready?'Import ready readings and checked fields':'Save '+saveCount+' '+(saveCount===1?'value':'values')):ready?'Import '+ready+' reading'+(ready===1?'':'s'):held?'Open review list':'Done';
     if(preview){actions.added='New';actions.filled='Fill blanks'}
     const time=log.checked?new Date(log.checked).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
-    el.innerHTML='<div class="card"><div class="dr-split"><b>'+(preview?'File preview':'Last import')+'</b><span>'+esc(preview?time:fmtDT(log.at))+'</span></div>'+
-      '<p>'+ready+(preview?' ready':' saved')+' · '+held+' to review · '+same+' unchanged</p>'+
+    el.innerHTML='<div class="card"><div class="dr-split"><b>'+(preview?'Reading preview':'Last import')+'</b><span>'+esc(preview?time:fmtDT(log.at))+'</span></div>'+
+      (ready||!saveCount||same?'<p>'+ready+(preview?' ready':' saved')+' · '+held+' to review · '+same+' unchanged</p>':'')+
+      (saveCount?'<p><b>'+saveCount+' '+(saveCount===1?'value':'values')+(preview?' ready':' saved')+'</b> · '+totalHeld+' channel '+(totalHeld===1?'total':'totals')+' left for review.</p>':'')+
       (log.pending?'<p>'+log.pending+' folder(s) waiting for the next scan.</p>':'')+
       (log.notes.length?'<div class="note mt">'+log.notes.map(esc).join('<br>')+'</div>':'')+
-      (preview?'<button type="button" class="btn b-g" id="drApply">'+(ready?'Import '+ready+' reading'+(ready===1?'':'s'):held?'Open review list':'Done')+'</button><button type="button" id="drCancel" class="btn b-gr">Cancel</button>':'')+'</div>'+
-      '<div class="dr-split"><h3>'+(preview?'Readings in file':'Recent readings')+'</h3><a href="#/history">History</a></div>'+
+      (preview?'<button type="button" class="btn b-g" id="drApply">'+applyLabel+'</button><button type="button" id="drCancel" class="btn b-gr">Cancel</button>':'')+'</div>'+
+      '<div class="dr-split"><h3>'+(preview?'Readings to check':'Recent readings')+'</h3><a href="#/history">History</a></div>'+
       (log.rows.map((x,i)=>{
         const needs=x.status==='review',site=x.sid?siteName(x.sid):x.site;
-        const reviewable=!preview&&needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
+        const reviewable=needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
         return '<div class="card dr-entry"><div class="dr-split"><b>'+esc(site)+'</b><small class="'+(needs?'dr-attn':'')+'">'+actions[x.status]+'</small></div>'+
           '<div class="hint">'+esc(fmtD(x.day))+(x.time?' · '+esc(x.time):' · Folder date only')+'</div>'+
-          (x.fields.length?'<p>'+x.fields.map(f=>esc(getLabel(f))+' <b>'+esc(fmtN(f.value))+'</b>').join(' &nbsp;·&nbsp; ')+'</p>':'')+
+          (x.incomplete?'<div class="note">Some channel values are missing. Check the screenshots before saving. You can paste the full reading above.</div>':'')+
+          (x.fields.length?'<div class="dr-values">'+x.fields.map(f=>{
+            const held=x.held?.includes(fkey(f));
+            return '<span class="'+(held?'held':'')+'">'+esc(getLabel(f))+'</span><b class="'+(held?'held':'')+'">'+fmtN(f.value)+(held?' · review':'')+'</b>';
+          }).join('')+'</div>':'')+
+          (!preview&&x.sid&&siteById(x.sid)&&sameDayRec(x.sid,'energy',x.day)?'<a class="btn b-gr" href="#/energy/'+esc(encodeURIComponent(x.sid))+'/saved/'+esc(x.day)+'">View saved reading</a>':'')+
           (needs?'<div class="note">'+x.reasons.map(esc).join('<br>')+'</div>':'')+
           (reviewable?'<button class="btn b-gr" data-dr-open="'+i+'">Review in Energy Reading</button>':'')+'</div>';
       }).join('')||'<p>Upload screenshots inside a site and date folder to see readings here.</p>');
@@ -3217,38 +3347,47 @@ const driveEnergy=(()=>{
       if(f.op&&!SOPS.includes(f.op))continue;
       const slot=f.op?F.ops[f.op][f.ch]:F;
       if(isNum(slot[f.key]))continue;
-      slot[f.key]=f.value;F.src[fkey(f)]='OCR';
+      slot[f.key]=f.value;F.src[fkey(f)]=f.pasted?'MANUAL':'OCR';
     }
     return '<div class="note"><b>Check this Drive import before saving</b><br>'+x.reasons.map(esc).join('<br>')+
       (old?'<br>Existing readings are shown where values differ. Edit only the readings you want to change.':'')+'</div>';
   }
   function reviewed(x,rec){
     if(!x||x.day!==dayOf(rec.dt))return;
+    if(x.held?.some(k=>{const f=x.fields.find(v=>fkey(v)===k);return f&&!isNum(get(rec,f))}))return;
     const log=journal();log.seen[x.id]=x.version;
-    log.rows=log.rows.filter(r=>r.version!==x.version);
+    log.rows=log.rows.filter(r=>r.id!==x.id||r.version!==x.version);
     persist(log);
   }
-  function page(){
-    const example=activeSites()[0]?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
+  function page(sid=''){
+    const site=sid?siteById(sid):null;
+    const current=()=>{const log=journal();return !site?log:{...log,rows:log.rows.filter(x=>x.sid===sid)}};
+    const example=(site||activeSites()[0])?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
     const sample='<div class="card dr-path"><h3>Where to upload</h3>'+
       '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
       '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Keep PNG or JPG screenshots in screen order.</p>'+
       '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
     const form='<div class="card dr-intro"><div class="dr-split"><h3>Private Drive import</h3><small>Manual</small></div>'+
-      '<p>Choose <b>Field Record - Energy.json</b> from My Drive or your downloads. Check the preview before adding readings to this phone.</p>'+
+      (site?'<b class="dr-current">'+esc(site.name)+'</b>':'')+
+      '<p>Automatic phone sync is off. Choose <b>Field Record - Energy.json</b> from My Drive or Downloads, or paste readings below. '+(site?'Only this site will be shown. ':'')+'Review the values, then save on this phone.</p>'+
       '<button type="button" class="btn b-g" id="drSelect">'+icon+'Choose readings file</button>'+
-      '<input id="drFile" type="file" accept=".json,application/json,text/plain" hidden>'+
+      '<input id="drFile" type="file" hidden>'+
+      '<details id="drPaste" class="mt"><summary>Paste readings</summary>'+
+      '<p class="hint">Site | DD-MM-YYYY HH:MM | EB kWh, EB kVAh, DG hours and PIU hours | Operator, channel, kWh and amps. Separate numbers with spaces. Repeat the operator section for each channel.</p>'+
+      '<textarea id="drText" class="sel dr-paste" rows="4" aria-label="Paste readings" spellcheck="false" autocomplete="off" autocorrect="off" placeholder="Site name | 01-12-2026 10:00 | 1200 1250 10 10 | Airtel 1 320 25"></textarea>'+
+      '<p class="hint">Use - for a blank value. Add ? after a channel’s kWh to hold it for review. Your pasted text stays on this phone.</p>'+
+      '<button type="button" class="btn b-gr" id="drPreview">Preview readings</button></details>'+
       '<div role="status" id="drMessage" class="hint mt"></div></div><div id="drActivity"></div>'+sample+
       '<details class="card"><summary>How the private scanner works</summary>'+
       '<p>Your Google script checks your private folder every 10 minutes after setup. It keeps a copy of the readings in My Drive. Automatic phone sync is off.</p>'+
       '<p>The script reads screenshots using temporary Google Docs and moves those documents to Trash. It leaves your images in place. Keep the project, folder and readings file private.</p>'+
       '<p>Run <b>startFieldRecord</b> once in your existing Apps Script project to start, <b>scanFieldRecord</b> for an extra check, or <b>stopFieldRecord</b> to stop. No web deployment or pairing code is needed.</p>'+
-      '<details><summary>Setup for a new account</summary><p>If your scanner is already set up, keep using that project.</p>'+
+      '<details><summary>Set up or update the scanner</summary><p>For an existing project, save a backup of Code.gs first. Replace its contents with the v1.9 script, save and run <b>scanFieldRecord</b>. Keep the same project and schedule. The new version rechecks older screenshots once.</p>'+
       '<p>Copy the script into a new private project. Save, then select <b>Services → + → Drive API (v3) → Add</b>. Run <b>startFieldRecord</b> and review Google’s permissions.</p>'+
       '<button class="btn b-gr" id="drCopy">Copy setup script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
       '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
       '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home">Open Google Apps Script ↗</a></details></details>';
-    render(header('Google Drive screenshots','#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
+    render(header('Google Drive screenshots',site?'#/energy/'+encodeURIComponent(sid):'#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
     const source=$('#driveScript').textContent.trim();
     $('#drSource').value=source;
     $('#drCopy').onclick=async()=>{
@@ -3262,39 +3401,52 @@ const driveEnergy=(()=>{
     };
     const picker=$('#drFile'),choose=$('#drSelect'),msg=$('#drMessage');
     choose.onclick=()=>{picker.value='';picker.click()};
-    activity(journal());
-    picker.onchange=async()=>{
-      const file=picker.files?.[0];if(!file)return;
-      choose.disabled=true;msg.textContent='Reading this file on your phone…';
+    activity(current());
+    const paste=$('#drText'),preview=$('#drPreview');
+    const busy=on=>{choose.disabled=preview.disabled=paste.disabled=on};
+    const previewFile=async(file,fromText=false)=>{
+      if(!fromText&&!file)return;
+      busy(true);msg.textContent='Checking readings on your phone…';
       try{
-        const {inputs,meta}=await readPrivateFile(file);
+        const {inputs:allInputs,meta}=fromText?pasteInput(paste.value):await readPrivateFile(file);
         if(!picker.isConnected)return;
+        if(fromText&&!resolveSite(allInputs[0].site))throw Error('Use the exact site name shown in Energy Reading.');
+        const inputs=site?allInputs.filter(x=>resolveSite(x.site)?.id===sid):allInputs;
+        if(site&&!inputs.length){
+          activity(current());msg.textContent=fromText?'That reading belongs to another site. Check the site name.':'No readings match this site. Check the folder name and choose the latest file.';return;
+        }
         const log=journal(),prepared=plan(inputs,RECS.slice(),{seen:{...log.seen}});
         const expected=signature(prepared);
         activity({...meta,preview:true,rows:orderRows(prepared.items)});
         msg.textContent='Preview only. Existing values are protected.';
-        $('#drCancel').onclick=()=>{activity(journal());msg.textContent='Cancelled. No records changed.'};
+        $('#drCancel').onclick=()=>{activity(current());msg.textContent='Cancelled. No records changed.'};
         $('#drApply').onclick=async()=>{
           const apply=$('#drApply'),cancel=$('#drCancel');
-          apply.disabled=cancel.disabled=choose.disabled=true;
+          apply.disabled=cancel.disabled=true;busy(true);
           try{
-            const current=journal();
-            const {writes,items}=await importBatch(inputs,current,expected);
+            const savedLog=journal();
+            const {writes,items}=await importBatch(inputs,savedLog,expected);
             const rows=orderRows(items);
-            const view={...current,...meta,at:nowLocal(),rows};
-            const stored=persist(view);
+            const view={...savedLog,...meta,at:nowLocal(),rows};
+            const oldHolds=savedLog.rows.filter(x=>x.status==='review'&&!rows.some(curr=>curr.id===x.id));
+            const stored=persist({...view,rows:rows.concat(oldHolds)});
             if(!picker.isConnected)return;
+            if(fromText){paste.value='';$('#drPaste').open=false}
             activity(view);
-            msg.textContent=(writes.length?writes.length+' record(s) saved on this phone.':'No records changed.')+
+            msg.textContent=(writes.length?writes.length+(writes.length===1?' record':' records')+' saved on this phone.':'No records changed.')+
               (rows.some(x=>x.status==='review')?' Check the readings marked for review.':'')+
               (stored?'':' Storage is low. The import summary could not be saved.');
             toast(writes.length?'Energy import complete.':'Review complete.');
-          }catch(e){msg.textContent=e.message||'Choose the file again.';activity(journal())}
-          finally{choose.disabled=false}
+          }catch(e){msg.textContent=e.message||'Choose the file again.';activity(current())}
+          finally{busy(false)}
         };
-      }catch(e){msg.textContent='Choose the original Field Record - Energy.json file from your own Google Drive.';activity(journal())}
-      finally{choose.disabled=false}
+        if(fromText)$('#drActivity').scrollIntoView?.({block:'start'});
+      }catch(e){msg.textContent=fromText?e.message:'Choose Field Record - Energy.json from your Drive. To use images, open Energy Reading for the site.';activity(current())}
+      finally{busy(false)}
     };
+    picker.onchange=()=>previewFile(picker.files?.[0]);
+    preview.onclick=()=>previewFile(null,true);
+    paste.oninput=()=>{activity(current());msg.textContent='Preview your changes before saving.'};
   }
   function persist(log){
     try{
@@ -3303,7 +3455,7 @@ const driveEnergy=(()=>{
     }catch(e){return false}
   }
   function signature(result){
-    return JSON.stringify(result.items.map(x=>[x.id,x.version,x.status,x.fields,x.reasons]));
+    return JSON.stringify(result.items.map(x=>[x.id,x.version,x.status,x.fields,x.reasons,x.held,x.savedCount]));
   }
   function orderRows(items){
     const rank={review:0,added:1,filled:1,unchanged:2};
@@ -3326,7 +3478,7 @@ const driveEnergy=(()=>{
       data.status.notes.slice(0,30).map(v=>String(v).slice(0,200)):[],pending:Number(data.status?.pending)||0};
     return {inputs,meta};
   }
-  return {page,link,draftFor,fillDraft,reviewed};
+  return {page,link,draftFor,fillDraft,reviewed,siteStatus};
 })();
 
 /* ================= BOOT ================= */
