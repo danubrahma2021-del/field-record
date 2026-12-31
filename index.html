@@ -221,10 +221,9 @@ textarea.msg[readonly]{background:#f6f9f7}
 <div id="toast"></div>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
 <script type="text/plain" id="driveScript">
-// Field Record | Energy screenshots | v1.7 | private Google Apps Script
-// Enable Drive API v3 under Services. Deploy as a web app (Me, Anyone).
-// Run startFieldRecord in the editor, then enter the one-time code only on your phone.
-// Only doPost is exposed to HTTP. No request can select a Drive file or run a scan.
+// Field Record | Private energy screenshot scanner | v1.8
+// Run startFieldRecord in your own private Apps Script project with Drive API v3 enabled.
+// No web deployment, remote requests or phone credentials. Run stopFieldRecord to stop.
 const FR_ROOT = 'Field Record';
 const FR_FILE = 'Field Record - Energy.json';
 const FR_FOLDER = 'application/vnd.google-apps.folder';
@@ -233,9 +232,6 @@ const FR_FORMAT = 'field-energy-1';
 const OPS = ['Airtel','Vodafone','BSNL','Jio','TTSL'];
 
 function startFieldRecord(){
-  const url=ScriptApp.getService().getUrl()||'';
-  const deployment=url.match(/\/s\/([A-Za-z0-9_-]+)\/exec$/);
-  if(!deployment)throw Error('Deploy the web app first. Then run startFieldRecord again.');
   if(typeof Drive==='undefined')throw Error('Under Services, add Drive API v3 first.');
   const props=PropertiesService.getScriptProperties();
   let root=props.getProperty('root');
@@ -255,65 +251,21 @@ function startFieldRecord(){
   frBook_(props);
   if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='scanFieldRecord'))
     ScriptApp.newTrigger('scanFieldRecord').timeBased().everyMinutes(10).create();
-  const pin=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
-  props.setProperties({pin:frHash_(pin),until:String(Date.now()+15*60000),active:'1'});
-  console.log('Copy the next line to Field Record on your phone. It expires in 15 minutes. Keep it private.');
-  console.log('FR1.'+deployment[1]+'.'+pin);
+  props.setProperty('active','1');
+  console.log('The private scanner is scheduled every 10 minutes. Starting the first scan.');
+  scanFieldRecord();
+  const info=JSON.parse(props.getProperty('report')||'{}');
+  console.log('Scanned '+(info.total||0)+' date folders. '+(info.pending||0)+' pending. Find '+FR_FILE+' in My Drive.');
 }
 
-// Run in the editor to revoke access and stop this project's scanner. Files stay in Drive.
 function stopFieldRecord(){
-  const p=PropertiesService.getScriptProperties();
-  ['active','device','pin','until'].forEach(k=>p.deleteProperty(k));
+  PropertiesService.getScriptProperties().deleteProperty('active');
   ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='scanFieldRecord')
     .forEach(t=>ScriptApp.deleteTrigger(t));
+  console.log('The scheduled scanner is off. Your screenshots and readings are unchanged.');
 }
 function frHash_(s){
   return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s,Utilities.Charset.UTF_8));
-}
-function frAuth_(s,expected){
-  if(!expected||typeof s!=='string'||!/^[a-f0-9]{64}$/.test(s))return false;
-  const h=frHash_(s);
-  let diff=h.length^expected.length;
-  for(let i=0;i<h.length;i++)diff|=h.charCodeAt(i)^expected.charCodeAt(i);
-  return diff===0;
-}
-function frJSON_(x){
-  return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON);
-}
-function doPost(e){
-  const deny=()=>frJSON_({error:'access'});
-  try{
-    if(!e||!e.postData||e.postData.contents.length>1024)return deny();
-    const q=JSON.parse(e.postData.contents);
-    const p=PropertiesService.getScriptProperties();
-    if(p.getProperty('active')!=='1')return deny();
-    if(q.action==='pair'){
-      if(typeof q.device!=='string'||!/^[a-f0-9]{64}$/.test(q.device)||!frAuth_(q.pin,p.getProperty('pin')))return deny();
-      const lock=LockService.getUserLock();
-      if(!lock.tryLock(4000))return frJSON_({error:'busy'});
-      try{
-        if(!(Number(p.getProperty('until'))>Date.now())||!frAuth_(q.pin,p.getProperty('pin')))return deny();
-        p.deleteProperty('pin'); p.deleteProperty('until');
-        p.setProperty('device',frHash_(q.device));
-        return frJSON_({paired:true});
-      }finally{lock.releaseLock()}
-    }
-    if(!frAuth_(q.device,p.getProperty('device')))return deny();
-    if(q.action==='unpair'){
-      p.deleteProperty('device');
-      return frJSON_({removed:true});
-    }
-    if(q.action!=='read')return deny();
-    const check=JSON.parse(p.getProperty('report')||'{}');
-    const book=frBook_(p).data;
-    // Return parsed readings only. Drive IDs, file names, raw text and credentials stay private.
-    const readings=book.readings.filter(r=>r.present).map(r=>({
-      site:r.site,day:r.day,time:r.time,meters:r.meters,channels:r.channels,
-      warnings:r.warnings,version:r.version,count:r.count,siteLabel:r.siteLabel
-    }));
-    return frJSON_({format:FR_FORMAT,check,readings});
-  }catch(err){return frJSON_({error:'storage'})}
 }
 function frPrivate_(id,mime,name){
   const f=Drive.Files.get(id,{fields:FR_FIELDS});
@@ -524,7 +476,9 @@ function scanFieldRecord(){
         warn(g.site+' · '+g.day+' could not be read. Google will retry on the next check.');
       }
     }
+    data.status={pending:report.pending,notes:report.notes};
     if(JSON.stringify(data)!==before){
+      data.updatedAt=Date.now();
       frPrivate_(file.getId(),'application/json',FR_FILE);
       file.setContent(JSON.stringify(data,null,2));
     }
@@ -2998,7 +2952,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.7 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.8 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3052,14 +3006,11 @@ async function loadSample(){
 }
 function sampleOps(k){const base={Airtel:[12.5,22],Vodafone:[10,18],BSNL:[11.2,20],Jio:[9.8,17.5]};const o={};OPS.forEach(op=>{if(!base[op])return;o[op]={};CHS.forEach(c=>{const [kw,a]=base[op];o[op][c]={kw:r2(kw-c*.4+k*.3),amp:r2(a-c*.6+k*.5)}})});return o}
 
-/* ============= OPTIONAL GOOGLE DRIVE IMPORT =============
-   Pairing information is device-local and deliberately excluded from exports. */
+/* Private Drive file import. No network credentials or automatic phone sync. */
 const driveEnergy=(()=>{
-  const deviceKey=keyFor('drive-device-v1'),stateKey=keyFor('drive-activity-v1');
-  const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(_){return null}};
-  const config=()=>load(deviceKey);
-  const journal=()=>load(stateKey)||{seen:{},rows:[],notes:[]};
-  let busy=false,message='',lastAttempt=0,review=null;
+  const stateKey=keyFor('drive-private-history');
+  let review=null;
+  const journal=()=>{try{const value=JSON.parse(localStorage.getItem(stateKey)||'null');if(value)return value}catch(e){}return {seen:{},rows:[],notes:[]}};
   const labels={kwh:'EB kWh',kvah:'EB kVAh',dg:'DG HMR',piu:'PIU HMR'};
   const parseName=s=>{
     const a=String(s).trim().match(/^(.*?)(?:\s*\((\d{4,12})\))?$/);
@@ -3186,22 +3137,23 @@ const driveEnergy=(()=>{
     return {writes,items};
   }
   // Recheck stored readings inside one transaction, including changes made by another tab.
-  function importBatch(inputs,log,device){
+  function importBatch(inputs,log,approved){
     return new Promise((resolve,reject)=>{
       const tx=DB.db.transaction('records','readwrite');
       const store=tx.objectStore('records');
       const req=store.getAll();let result,all;
       req.onsuccess=()=>{
         try{
-          if(config()?.device!==device){tx.abort();return}
           all=req.result;
           const stored=all.find(r=>r.id==='config-sites');
           if(stored&&(stored.updatedAt||0)>(S.sitesAt||0))applySiteConfig(stored);
           result=plan(inputs,all,log);
+          // If the proposed data changed while the preview was open, show a new preview.
+          if(signature(result)!==approved){tx.abort();return}
           for(const rec of result.writes)store.put(rec);
         }catch(err){tx.abort()}
       };
-      tx.onabort=()=>reject(Error('No import completed. Check storage and try again.'));
+      tx.onabort=()=>reject(Error('No changes saved. Refresh the preview and check available storage.'));
       tx.oncomplete=()=>{
         // Preserve edits in progress elsewhere in the app.
         for(const r of result.writes){
@@ -3212,88 +3164,31 @@ const driveEnergy=(()=>{
       };
     });
   }
-  async function post(conn,action,pin){
-    if(!/^[a-zA-Z0-9_-]{20,220}$/.test(conn.deployment)||!/^[a-f0-9]{64}$/.test(conn.device))throw Error('Pair this phone again.');
-    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),75000);
-    let res;
-    try{
-      const url='https://script.google.com/macros/s/'+conn.deployment+'/exec';
-      const response=await fetch(url,{method:'POST',redirect:'follow',cache:'no-store',referrerPolicy:'no-referrer',
-        credentials:'omit',signal:abort.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},
-        body:JSON.stringify({action,device:conn.device,pin})});
-      if(!response.ok)throw Error();
-      res=await response.json();
-    }catch(e){throw Error('Cannot reach your Google script. Check internet and the web app deployment, then try again.')}
-    finally{clearTimeout(timer)}
-    if(res.error==='access')throw Error(action==='pair'?'Code expired or already used. Run startFieldRecord again.':'This phone is no longer connected. Pair it again.');
-    if(res.error)throw Error('Check your private readings file and script permissions, then try again.');
-    return res;
-  }
-  function refresh(){
-    const connected=!!config(),log=journal(),reviews=log.rows.filter(x=>x.status==='review').length;
-    const line=message||(!connected?'Connect Drive':!log.at?'Waiting for Drive':reviews?reviews+' to review':log.notes.length?'Check Drive':('Synced '+fmtDT(log.at)));
-    for(const node of $$('[data-drive-status]'))node.textContent=line;
-    if($('#drActivity'))activity(log);
-    if($('#drSync'))$('#drSync').disabled=busy;
-    if($('#drDisconnect'))$('#drDisconnect').disabled=busy;
-  }
-  async function sync(manual=false){
-    const conn=config();
-    if(!conn||busy)return;
-    if(!navigator.onLine){message='Offline. Will sync when online.';refresh();return}
-    if(!manual&&(document.hidden||Date.now()-lastAttempt<30000))return;
-    lastAttempt=Date.now();busy=true;message='Checking Drive…';refresh();
-    try{
-      const res=await post(conn,'read');
-      if(config()?.device!==conn.device)return;
-      if(res.format!=='field-energy-1'||!Array.isArray(res.readings)||!res.check)throw Error('Check the script version.');
-      if(res.check.failed)throw Error('Google could not scan the folder. Check the script and Drive access.');
-      if(!res.check.at){message='Waiting for the first Google scan.';return}
-      const log=journal();
-      const {writes,items}=await importBatch(res.readings,log,conn.device);
-      log.at=nowLocal();log.checked=Number(res.check.at);
-      log.pending=Number(res.check.pending)||0;log.notes=(res.check.notes||[]).slice(0,30);
-      log.rows=items.reverse().filter(x=>x.status!=='unchanged').concat(
-        items.filter(x=>x.status==='unchanged').slice(0,15));
-      localStorage.setItem(stateKey,JSON.stringify(log));message='';
-      if(Date.now()-log.checked>45*60000)message='Drive scan is overdue. Check the Google trigger.';
-      if(writes.length){
-        const hash=location.hash;
-        if(!$('#modal .sheet')&&['','#/','#/energy','#/history','#/dash'].includes(hash)){
-          const y=window.scrollY;route();window.scrollTo(0,y);
-        }
-        toast(writes.length+' energy record'+(writes.length===1?'':'s')+' updated from Drive.');
-      }else if(manual)toast(items.some(x=>x.status==='review')?'Check the readings marked for review.':'No new readings yet.');
-    }catch(e){message=e.message||'Drive sync paused. Try again.'}
-    finally{busy=false;refresh()}
-  }
-  function start(){
-    if(typeof document.addEventListener!=='function')return;
-    const check=()=>{if(config())sync()};
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
-    window.addEventListener('online',()=>{lastAttempt=0;check()});
-    window.addEventListener('pageshow',check);
-    setInterval(check,300000);
-    check();
-  }
   const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.4 8a5 5 0 0 1 0 10M12 12v9m-3-3 3 3 3-3"/></svg>';
   function link(){
     const log=journal(),n=log.rows.filter(r=>r.status==='review').length;
-    const state=message||(config()?(n?n+' to review':log.notes.length?'Check Drive':log.at?'Synced '+fmtDT(log.at):'Waiting for Drive'):'Set up automatic import');
+    const state=n?n+' to review':log.at?'Last import '+fmtDT(log.at):'Import a private readings file';
     return '<a href="#/drive" class="dr-link">'+icon+'<span><b>Google Drive screenshots</b><small data-drive-status>'+esc(state)+'</small></span>'+I.chev+'</a>';
   }
   function activity(log){
     const el=$('#drActivity');if(!el)return;
     const actions={review:'Review needed',added:'Added',filled:'Updated',unchanged:'Already saved'};
-    const time=log.checked?new Date(log.checked).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Waiting for first scan';
-    el.innerHTML='<div class="card"><div class="dr-split"><b>Last Google scan</b><span>'+esc(time)+'</span></div>'+
+    const preview=!!log.preview;
+    if(!preview&&!log.at){el.innerHTML='';return}
+    const ready=log.rows.filter(x=>x.status==='added'||x.status==='filled').length;
+    const held=log.rows.filter(x=>x.status==='review').length;
+    const same=log.rows.length-ready-held;
+    if(preview){actions.added='New';actions.filled='Fill blanks'}
+    const time=log.checked?new Date(log.checked).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+    el.innerHTML='<div class="card"><div class="dr-split"><b>'+(preview?'File preview':'Last import')+'</b><span>'+esc(preview?time:fmtDT(log.at))+'</span></div>'+
+      '<p>'+ready+(preview?' ready':' saved')+' · '+held+' to review · '+same+' unchanged</p>'+
       (log.pending?'<p>'+log.pending+' folder(s) waiting for the next scan.</p>':'')+
       (log.notes.length?'<div class="note mt">'+log.notes.map(esc).join('<br>')+'</div>':'')+
-      '<p>Google checks every 10 minutes, even with the app closed. This phone gets the results on opening and every 5 minutes while active.</p></div>'+
-      '<div class="dr-split"><h3>Recent readings</h3><a href="#/history">History</a></div>'+
+      (preview?'<button type="button" class="btn b-g" id="drApply">'+(ready?'Import '+ready+' reading'+(ready===1?'':'s'):held?'Open review list':'Done')+'</button><button type="button" id="drCancel" class="btn b-gr">Cancel</button>':'')+'</div>'+
+      '<div class="dr-split"><h3>'+(preview?'Readings in file':'Recent readings')+'</h3><a href="#/history">History</a></div>'+
       (log.rows.map((x,i)=>{
         const needs=x.status==='review',site=x.sid?siteName(x.sid):x.site;
-        const reviewable=needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
+        const reviewable=!preview&&needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
         return '<div class="card dr-entry"><div class="dr-split"><b>'+esc(site)+'</b><small class="'+(needs?'dr-attn':'')+'">'+actions[x.status]+'</small></div>'+
           '<div class="hint">'+esc(fmtD(x.day))+(x.time?' · '+esc(x.time):' · Folder date only')+'</div>'+
           (x.fields.length?'<p>'+x.fields.map(f=>esc(getLabel(f))+' <b>'+esc(fmtN(f.value))+'</b>').join(' &nbsp;·&nbsp; ')+'</p>':'')+
@@ -3331,49 +3226,29 @@ const driveEnergy=(()=>{
     if(!x||x.day!==dayOf(rec.dt))return;
     const log=journal();log.seen[x.id]=x.version;
     log.rows=log.rows.filter(r=>r.version!==x.version);
-    localStorage.setItem(stateKey,JSON.stringify(log));
+    persist(log);
   }
   function page(){
-    const connected=!!config(),example=activeSites()[0]?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
+    const example=activeSites()[0]?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
     const sample='<div class="card dr-path"><h3>Where to upload</h3>'+
       '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
       '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Keep PNG or JPG screenshots in screen order.</p>'+
       '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
-    const form=connected?
-      '<div class="card"><div class="dr-split"><h3>Automatic import</h3><small>Paired</small></div>'+
-      '<p role="status" data-drive-status></p><button class="btn b-g" id="drSync">'+icon+'Sync now</button></div><div id="drActivity"></div>'+sample+
-      '<details class="card"><summary>Connection settings</summary><p>Disconnect removes this phone’s access. Your saved readings stay here. To stop scanning and revoke access, run <b>stopFieldRecord</b> in your Google script.</p>'+
-      '<button class="btn b-r" id="drDisconnect">Disconnect phone</button></details>':
-      '<div class="card dr-intro"><h3>Import energy readings automatically</h3><p>Google reads the screenshots every 10 minutes, even when your phone is off. Field Record syncs the results when you open it. Conflicting values wait for review.</p></div>'+
-      '<div class="card"><h3>Connect this phone</h3><label for="drCode">One-time code from your Google script</label>'+
-      '<input id="drCode" class="inp sm" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the FR1 code here">'+
-      '<button class="btn b-g" id="drPair">Connect and sync</button><div id="drError" class="err" role="alert"></div></div>'+
-      '<div class="card"><h3>First-time setup</h3><p>Use your own Google account. A computer is easiest for these steps.</p>'+
-      '<ol><li>Copy the script and open a new private Apps Script project. Replace the starter code, then save.</li></ol>'+
+    const form='<div class="card dr-intro"><div class="dr-split"><h3>Private Drive import</h3><small>Manual</small></div>'+
+      '<p>Choose <b>Field Record - Energy.json</b> from My Drive or your downloads. Check the preview before adding readings to this phone.</p>'+
+      '<button type="button" class="btn b-g" id="drSelect">'+icon+'Choose readings file</button>'+
+      '<input id="drFile" type="file" accept=".json,application/json,text/plain" hidden>'+
+      '<div role="status" id="drMessage" class="hint mt"></div></div><div id="drActivity"></div>'+sample+
+      '<details class="card"><summary>How the private scanner works</summary>'+
+      '<p>Your Google script checks your private folder every 10 minutes after setup. It keeps a copy of the readings in My Drive. Automatic phone sync is off.</p>'+
+      '<p>The script reads screenshots using temporary Google Docs and moves those documents to Trash. It leaves your images in place. Keep the project, folder and readings file private.</p>'+
+      '<p>Run <b>startFieldRecord</b> once in your existing Apps Script project to start, <b>scanFieldRecord</b> for an extra check, or <b>stopFieldRecord</b> to stop. No web deployment or pairing code is needed.</p>'+
+      '<details><summary>Setup for a new account</summary><p>If your scanner is already set up, keep using that project.</p>'+
+      '<p>Copy the script into a new private project. Save, then select <b>Services → + → Drive API (v3) → Add</b>. Run <b>startFieldRecord</b> and review Google’s permissions.</p>'+
       '<button class="btn b-gr" id="drCopy">Copy setup script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
       '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
-      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home/projects/create">Open Google Apps Script ↗</a>'+
-      '<ol start="2"><li>Beside <b>Services</b>, choose <b>+</b>, then <b>Drive API</b> (v3) and <b>Add</b>.</li>'+
-      '<li>Choose <b>Deploy → New deployment → Web app</b>. Set <b>Execute as</b> to <b>Me</b> and <b>Who has access</b> to <b>Anyone</b>. Select <b>Deploy</b> and review Google’s permissions.</li>'+
-      '<li>In the editor, select <b>startFieldRecord</b> and press <b>Run</b>. It creates the private folder if missing, starts the schedule and prints a code in the Execution log.</li>'+
-      '<li>Paste the entire <b>FR1.</b> code above within 15 minutes. Keep it private. Run the same function for a fresh code. Pairing replaces the previous phone connection.</li></ol></div>'+sample+
-      '<div class="card"><h3>Privacy and control</h3><p>Keep the project, folder and readings file private. Only the web endpoint accepts public requests. It requires the pairing code or the paired phone’s key. The key stays separate from backups.</p>'+
-      '<p>The script needs Drive and Docs access and permission to run on a schedule. It reads the dedicated folder, moves its temporary OCR documents to Trash, and saves <b>Field Record - Energy.json</b> in My Drive. Your original images stay in place.</p>'+
-      '<p>Run <b>stopFieldRecord</b> in the script editor to stop Google scans and revoke access.</p></div>';
+      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home">Open Google Apps Script ↗</a></details></details>';
     render(header('Google Drive screenshots','#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
-    if(connected){
-      $('#drSync').onclick=()=>sync(true);
-      $('#drDisconnect').onclick=async()=>{
-        if(busy||!confirm('Disconnect this phone? Records stay saved. The Google scan will continue until you run stopFieldRecord.'))return;
-        busy=true;refresh();
-        try{await post(config(),'unpair')}
-        catch(e){if(!confirm('Google could not confirm disconnection. Forget access locally and run stopFieldRecord in Google to revoke it?'))return}
-        finally{busy=false;refresh()}
-        localStorage.removeItem(deviceKey);localStorage.removeItem(stateKey);
-        message='';review=null;page();
-      };
-      refresh();return;
-    }
     const source=$('#driveScript').textContent.trim();
     $('#drSource').value=source;
     $('#drCopy').onclick=async()=>{
@@ -3385,34 +3260,79 @@ const driveEnergy=(()=>{
         $('#drCopyStatus').textContent='Select and copy the script below.';
       }
     };
-    $('#drPair').onclick=async()=>{
-      const input=$('#drCode'),err=$('#drError'),btn=$('#drPair');
-      const code=input.value.replace(/\s/g,'').match(/^FR1\.([A-Za-z0-9_-]{20,220})\.([a-f0-9]{64})$/);
-      if(!code){err.textContent='Paste only the full FR1 code from the Execution log.';return}
-      if(busy)return;
-      busy=true;btn.disabled=true;btn.textContent='Connecting…';err.textContent='';
+    const picker=$('#drFile'),choose=$('#drSelect'),msg=$('#drMessage');
+    choose.onclick=()=>{picker.value='';picker.click()};
+    activity(journal());
+    picker.onchange=async()=>{
+      const file=picker.files?.[0];if(!file)return;
+      choose.disabled=true;msg.textContent='Reading this file on your phone…';
       try{
-        const device=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
-        const conn={deployment:code[1],device};
-        const result=await post(conn,'pair',code[2]);
-        if(!result.paired)throw Error('Could not verify the pairing code.');
-        localStorage.removeItem(stateKey);
-        localStorage.setItem(deviceKey,JSON.stringify(conn));
-        input.value='';message='';
-      }catch(e){err.textContent=e.message;return}
-      finally{busy=false;btn.disabled=false;btn.textContent='Connect and sync'}
-      if(btn.isConnected)page();
-      await sync(true);
+        const {inputs,meta}=await readPrivateFile(file);
+        if(!picker.isConnected)return;
+        const log=journal(),prepared=plan(inputs,RECS.slice(),{seen:{...log.seen}});
+        const expected=signature(prepared);
+        activity({...meta,preview:true,rows:orderRows(prepared.items)});
+        msg.textContent='Preview only. Existing values are protected.';
+        $('#drCancel').onclick=()=>{activity(journal());msg.textContent='Cancelled. No records changed.'};
+        $('#drApply').onclick=async()=>{
+          const apply=$('#drApply'),cancel=$('#drCancel');
+          apply.disabled=cancel.disabled=choose.disabled=true;
+          try{
+            const current=journal();
+            const {writes,items}=await importBatch(inputs,current,expected);
+            const rows=orderRows(items);
+            const view={...current,...meta,at:nowLocal(),rows};
+            const stored=persist(view);
+            if(!picker.isConnected)return;
+            activity(view);
+            msg.textContent=(writes.length?writes.length+' record(s) saved on this phone.':'No records changed.')+
+              (rows.some(x=>x.status==='review')?' Check the readings marked for review.':'')+
+              (stored?'':' Storage is low. The import summary could not be saved.');
+            toast(writes.length?'Energy import complete.':'Review complete.');
+          }catch(e){msg.textContent=e.message||'Choose the file again.';activity(journal())}
+          finally{choose.disabled=false}
+        };
+      }catch(e){msg.textContent='Choose the original Field Record - Energy.json file from your own Google Drive.';activity(journal())}
+      finally{choose.disabled=false}
     };
   }
-  return {start,page,link,draftFor,fillDraft,reviewed};
+  function persist(log){
+    try{
+      const rows=log.rows.filter(x=>x.status==='review').concat(log.rows.filter(x=>x.status!=='review').slice(0,30));
+      localStorage.setItem(stateKey,JSON.stringify({...log,rows}));return true;
+    }catch(e){return false}
+  }
+  function signature(result){
+    return JSON.stringify(result.items.map(x=>[x.id,x.version,x.status,x.fields,x.reasons]));
+  }
+  function orderRows(items){
+    const rank={review:0,added:1,filled:1,unchanged:2};
+    return items.slice().sort((a,b)=>rank[a.status]-rank[b.status]||b.day.localeCompare(a.day));
+  }
+  async function readPrivateFile(file){
+    if(!file.size||file.size>12*1024*1024)throw Error();
+    const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(data?.format!=='field-energy-1'||!Array.isArray(data.readings))throw Error();
+    const inputs=data.readings.filter(a=>a?.present===true);
+    const str=(v,max)=>typeof v==='string'&&v.length<=max;
+    for(const r of inputs){
+      if(!str(r.site,120)||!r.site.trim()||!str(r.day,10)||!validDay(r.day)||!str(r.time,5)||
+         !str(r.version,100)||!r.version||!str(r.siteLabel||'',100)||
+         !r.meters||typeof r.meters!=='object'||!Array.isArray(r.channels)||r.channels.length>100||
+         !r.channels.every(c=>c&&str(c.op,60)&&Number.isInteger(c.ch))||
+         !Array.isArray(r.warnings)||!r.warnings.every(w=>str(w,250)))throw Error();
+    }
+    const meta={checked:Number(data.updatedAt)||0,notes:Array.isArray(data.status?.notes)?
+      data.status.notes.slice(0,30).map(v=>String(v).slice(0,200)):[],pending:Number(data.status?.pending)||0};
+    return {inputs,meta};
+  }
+  return {page,link,draftFor,fillDraft,reviewed};
 })();
 
 /* ================= BOOT ================= */
 (async function(){
   try{await DB.open();RECS=await DB.all();applySiteConfig(RECS.find(r=>r.id==='config-sites'))}catch(e){$('#app').innerHTML='<div class="wrap"><h2>Storage unavailable</h2><p>Please allow website storage and reopen Field Record to save readings.</p><button class="btn b-g" onclick="location.reload()">Try again</button></div>';return}
   route();
-  driveEnergy.start();
   setTimeout(()=>autoPrice(),2500);
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
