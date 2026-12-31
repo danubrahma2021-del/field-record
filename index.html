@@ -109,6 +109,9 @@ input,select,textarea{font:inherit;color:inherit}
 .optbl td:first-child{font-weight:700;width:38px;padding-left:6px}
 .optbl .inp{font-size:16px;padding:9px 8px}
 .optbl .mini{display:flex;gap:4px}
+.inp.copied,.bd-COPIED{background:var(--gl);border-color:#91cda8;color:var(--g)}
+#channelInfo>div{margin-bottom:10px;background:var(--bg);border-radius:10px;padding:9px 11px;font-size:13px;line-height:1.5}
+#channelInfo b{color:var(--g);margin-right:4px}
 .mb{width:36px;height:40px;border:0;border-radius:8px;display:grid;place-items:center}
 .mb svg{width:18px;height:18px}
 .cmp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
@@ -384,8 +387,45 @@ function estimateField(sid,f,dt){
   const el=Math.max(0,daysBetween(last.dt,dt));
   return {method:'average',last,ref,rate,elapsed:el,est:rnd(Math.max(last.v,last.v+rate*el)),notes};
 }
-function opHist(sid,op,ch,f){
-  const out=[];recsOf(sid,'energy').forEach(r=>{const c=r.data.ops?.[op]?.[ch];if(!c||!isNum(c[f]))return;const src=(r.src||{})[`${op}.${ch}.${f}`]||'MANUAL';if(src==='EST')return;out.push({dt:r.dt,v:+c[f]})});return out;
+// A channel is a cumulative energy meter. Only measured values determine its
+// rate. An earlier estimate may set a lower bound, but never feeds the average.
+function estimateChannel(sid,op,ch,dt){
+  const day=dayOf(dt);
+  if(!/^\d{4}-\d\d-\d\d$/.test(day)||!Number.isFinite(Date.parse(day)))return null;
+  const month=addDays(day.slice(0,7)+'-01',-1).slice(0,7);
+  const measured=[],key=op+'.'+ch+'.';
+  const valid=v=>isNum(v)&&Number.isFinite(+v)&&+v>=0;
+  let last=null,amp=null;
+  for(const r of recsOf(sid,'energy')){
+    if(r.dt>dt)break;
+    const value=r.data.ops?.[op]?.[ch];
+    if(!value)continue;
+    const actual=f=>['MANUAL','OCR'].includes(r.src?.[key+f]||'MANUAL');
+    if(r.dt.slice(0,7)===month&&actual('amp')&&valid(value.amp))
+      amp={v:+value.amp,dt:r.dt};
+    if(!valid(value.kw))continue;
+    last={v:+value.kw,day:dayOf(r.dt)};
+    if(!actual('kw'))continue;
+    // A decrease begins a new series (for example after meter replacement).
+    if(measured.length&&last.v<measured.at(-1).v)measured.length=0;
+    if(measured.at(-1)?.day===last.day)measured.pop();
+    measured.push(last);
+    if(measured.length>3)measured.shift();
+  }
+  const base=measured.at(-1)||last;
+  let rate=null,kw=null,held=false;
+  if(base){
+    // Weight unequal intervals by their calendar days. Round only the result.
+    if(measured.length>1){
+      const first=measured[0];
+      rate=Math.max(0,(base.v-first.v)/daysBetween(first.day,base.day));
+    }
+    const gain=(rate||0)*daysBetween(base.day,day);
+    const calculated=gain>0?r2(base.v+gain):base.v;
+    kw=Math.max(0,last.v,base.v,Number.isFinite(calculated)?calculated:base.v);
+    held=last.v>calculated;
+  }
+  return {kw,base,rate,held,amp,month};
 }
 
 /* ================= LAYOUT ================= */
@@ -871,6 +911,41 @@ function EnergyPage(sid){
     ['kwh','kvah','dg','piu'].forEach(k=>{PV[k]=lastBefore(fieldHist(sid,k),day,false);$('#h-'+k).textContent=PV[k]?`Previous: ${fmtN(PV[k].v)} on ${fmtD(PV[k].dt)}`:'No previous reading'});
     $('#pinfo').innerHTML=`<span>Previous Date</span><b>${P?fmtD(P.dt):'—'}</b><span></span><b></b><span>EB kWh</span><b>${PV.kwh?fmtN(PV.kwh.v):'—'}</b><span>EB kVAh</span><b>${PV.kvah?fmtN(PV.kvah.v):'—'}</b><span>DG HMR</span><b>${PV.dg?fmtN(PV.dg.v):'—'}</b><span>PIU HMR</span><b>${PV.piu?fmtN(PV.piu.v):'—'}</b>`;
   }
+  const plans=new Map();
+  function applyChannelEstimate(o,c,refresh=false){
+    const e=estimateChannel(sid,o,c,F.dt);
+    if(!e)return toast('Choose a reading date first.');
+    const id=o+'.'+c,values=F.ops[o][c];
+    plans.set(id,{o,c,e});
+    // A measured entry, including zero, always takes priority. A date change
+    // can refresh earlier automatic entries without undoing a manual edit.
+    for(const [field,value,source] of [['kw',e.kw,'EST'],['amp',e.amp?.v,'COPIED']]){
+      const key=id+'.'+field,src=F.src[key];
+      if(src!==source&&(isNum(values[field])||(refresh&&src==='MANUAL')))continue;
+      values[field]=value??'';
+      if(value==null)delete F.src[key];else F.src[key]=source;
+    }
+  }
+  function channelNotes(){
+    const lines=[];
+    for(const [id,{o,c,e}] of plans){
+      if(o!==tab)continue;
+      const v=F.ops[o][c],details=[];
+      if(F.src[id+'.kw']==='EST'){
+        if(e.held)details.push('Kept the higher saved reading.');
+        else if(e.rate==null)details.push('Kept the last kWh. Two measured readings are needed for an average.');
+        else details.push('From '+fmtN(e.base.v)+' kWh on '+fmtD(e.base.day)+' · +'+fmtN(e.rate,3)+' kWh/day');
+      }else if(!isNum(v.kw)&&e.kw==null)details.push('No earlier kWh reading.');
+      else if(isNum(v.kw))details.push('Kept entered kWh.');
+      if(F.src[id+'.amp']==='COPIED')details.push(v.amp+' A copied from '+fmtD(e.amp.dt));
+      else if(!isNum(v.amp)&&!e.amp){
+        const label=new Date(e.month+'-01T12:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+        details.push('No measured amps in '+label+'. Enter A if available.');
+      }else if(isNum(v.amp))details.push('Kept entered amps.');
+      if(details.length)lines.push('<div><b>CH'+c+'</b> '+details.map(esc).join('<br>')+'</div>');
+    }
+    $('#channelInfo').innerHTML=lines.join('');
+  }
   function opTable(){
     if(!SOPS.length){$('#tabs').innerHTML=`<button id="addop" style="flex:none">+ Add operator</button>`;$('#optbl').innerHTML='<tr><td class="empty">No operators for this site</td></tr>';$('#addop').onclick=addOp;return}
     if(!SOPS.includes(tab))tab=SOPS[0];
@@ -878,19 +953,20 @@ function EnergyPage(sid){
     $('#tabs').innerHTML=SOPS.map(o=>{const has=CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp));return `<button data-tab="${esc(o)}" class="${o===tab?'on':''}">${esc(o)}${has?'<span class="tk"></span>':''}</button>`}).join('')+`<button id="addop" style="flex:none;min-width:48px;font-size:18px;color:var(--g1)" title="Add operator">+</button>`;
     $('#optbl').innerHTML=`<tr><th>CH</th><th>kW / kWh</th><th>Amps (A)</th><th></th></tr>`+CHS.map(c=>{
       const v=F.ops[tab][c],pv=prevOps[c]||{};
-      const cls=f=>{const s=F.src[`${tab}.${c}.${f}`];return s==='EST'?'est':s==='OCR'?'ocr':''};
+      const cls=f=>{const s=F.src[`${tab}.${c}.${f}`];return s==='EST'?'est':s==='COPIED'?'copied':s==='OCR'?'ocr':''};
       return `<tr><td>CH${c}</td>
-      <td><input class="inp ${cls('kw')}" aria-label="${esc(tab)} CH${c} kW or kWh" data-op="${c}" data-f="kw" type="number" inputmode="decimal" step="any" value="${v.kw}" placeholder="${isNum(pv.kw)?'prev '+pv.kw:'kW'}"></td>
+      <td><input class="inp ${cls('kw')}" aria-label="${esc(tab)} CH${c} kW or kWh" data-op="${c}" data-f="kw" type="number" min="0" inputmode="decimal" step="any" value="${v.kw}" placeholder="${isNum(pv.kw)?'prev '+pv.kw:'kW'}"></td>
       <td><input class="inp ${cls('amp')}" aria-label="${esc(tab)} CH${c} Amps" data-op="${c}" data-f="amp" type="number" inputmode="decimal" step="any" value="${v.amp}" placeholder="${isNum(pv.amp)?'prev '+pv.amp:'A'}"></td>
-      <td><div class="mini"><button class="mb t-cam" data-ocam="${c}">${I.cam}</button><button class="mb t-est" data-oest="${c}">${I.est}</button></div></td></tr>`}).join('');
+      <td><div class="mini"><button class="mb t-cam" data-ocam="${c}">${I.cam}</button><button class="mb t-est" aria-label="Estimate ${esc(tab)} CH${c} kWh" title="Estimate kWh and copy last month’s amps" data-oest="${c}">${I.est}</button></div></td></tr>`}).join('');
     $$('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;opTable()});
     $('#addop').onclick=addOp;
-    $$('[data-op]').forEach(el=>el.oninput=()=>{const c=el.dataset.op,f=el.dataset.f;F.ops[tab][c][f]=el.value;F.src[`${tab}.${c}.${f}`]='MANUAL';el.classList.remove('est','ocr')});
+    $$('[data-op]').forEach(el=>el.oninput=()=>{const c=el.dataset.op,f=el.dataset.f;F.ops[tab][c][f]=el.value;F.src[`${tab}.${c}.${f}`]='MANUAL';el.classList.remove('est','ocr','copied');channelNotes()});
     $$('[data-ocam]').forEach(b=>b.onclick=()=>{const c=b.dataset.ocam;openOCR(`${tab} CH${c}`,(v,t)=>{const f=t==='Amp'?'amp':'kw';F.ops[tab][c][f]=v;F.src[`${tab}.${c}.${f}`]='OCR';opTable()},['kW','Amp'])});
-    $$('[data-oest]').forEach(b=>b.onclick=()=>{const c=b.dataset.oest;let got=0;
-      ['kw','amp'].forEach(f=>{const h=opHist(sid,tab,c,f).slice(-3);if(!h.length)return;const avg=r2(h.reduce((s,x)=>s+x.v,0)/h.length);F.ops[tab][c][f]=avg;F.src[`${tab}.${c}.${f}`]='EST';got++});
-      if(!got)return toast(`No previous ${tab} CH${c} readings to estimate from`);
-      toast('Estimated from average of last readings');opTable()});
+    $$('[data-oest]').forEach(b=>b.onclick=()=>{
+      applyChannelEstimate(tab,b.dataset.oest);
+      opTable();
+    });
+    channelNotes();
   }
   function addOp(){
     const others=OPS.filter(o=>!SOPS.includes(o));
@@ -921,7 +997,8 @@ function EnergyPage(sid){
     <div class="sec-t mt">Operator Readings</div>
     <div class="tabs" id="tabs"></div>
     <div class="scroll"><table class="optbl" id="optbl"></table></div>
-    <div class="hint" style="margin:-6px 0 12px">Blue fields come from a screenshot or the camera. Orange fields are estimates. Check the readings before saving. Tap <b>+</b> to add an operator.</div>
+    <div id="channelInfo" aria-live="polite"></div>
+    <div class="hint" style="margin:-4px 0 12px;line-height:1.45">Tap the graph to estimate kWh from the daily increase and copy last month’s amps. Orange shows estimates, green shows copied amps and blue shows scanned readings. Tap <b>+</b> to add an operator.</div>
     <div class="btns"><button class="btn b-g" id="save">${I.save}Save Record</button><button class="btn b-gr" id="clr">${I.clear}Clear</button></div>
   </div>`,'home');
   hints();opTable();
@@ -995,12 +1072,24 @@ function EnergyPage(sid){
     return [summary,...notes].join('\n');
   },true);
   const chk=()=>['kwh','kvah','dg','piu'].forEach(k=>{const p=PV[k];const bad=isNum(F[k])&&p&&+F[k]<p.v;$('#f-'+k).classList.toggle('bad',!!bad);$('#e-'+k).textContent=bad?`Lower than previous reading (${fmtN(p.v)}). Check meter.`:''});
-  $('#f-dt').onchange=e=>{F.dt=e.target.value||nowLocal();hints();opTable();chk()};
+  $('#f-dt').onchange=e=>{
+    F.dt=e.target.value||nowLocal();
+    for(const {o,c} of plans.values())applyChannelEstimate(o,c,true);
+    hints();opTable();chk();
+  };
   $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;setSrc(F,k,'MANUAL');chk()});
   $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR(LBL[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');chk()})});
   $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,LBL[k],F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');chk()})});
   $('#clr').onclick=()=>{if(confirm('Clear all entered values (all operators)?'))EnergyPage(sid)};
   $('#save').onclick=async()=>{
+    for(const o of SOPS)for(const c of CHS){
+      const v=F.ops[o][c].kw;
+      if(isNum(v)&&+v<0){
+        showChannel(o);
+        $('#optbl [data-op="'+c+'"][data-f="kw"]')?.focus();
+        return toast(o+' CH'+c+' kWh cannot be negative.');
+      }
+    }
     const anyOp=SOPS.some(o=>CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp)));
     if(!['kwh','kvah','dg','piu'].some(k=>isNum(F[k]))&&!anyOp)return toast('Nothing to save – enter at least one reading');
     if($$('.inp.bad').length&&!confirm('Some readings are lower than previous (meter reset/replaced?). Save anyway?'))return;
@@ -2123,7 +2212,7 @@ function fieldRecordBackup(book) {
       need(!group[n],'Duplicate operator channel in '+sheet+'.');
       group[n]={kw:num(r[5]),amp:num(r[7])};
       for(const [f,i] of [['kw',6],['amp',8]]){
-        need(['EST','MANUAL','OCR',''].includes(text(r[i])),'Invalid channel source.');
+        need(['EST','MANUAL','OCR',''].includes(text(r[i]))||(f==='amp'&&r[i]==='COPIED'),'Invalid channel source.');
         if(r[i])rec.src[op+'.'+n+'.'+f]=r[i];
       }
     }
@@ -2451,7 +2540,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.5 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.6 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
