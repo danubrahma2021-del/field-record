@@ -241,6 +241,14 @@ textarea.msg[readonly]{background:#f6f9f7}
 .dr-online .btn:disabled{opacity:.56}
 .dr-online button.b-g,.dr-online a.b-g{color:#fff}
 .dr-manual>summary{font-size:15px}
+
+#drFolders{scroll-margin-top:76px}.dr-matches{border:1px solid #e4cea2}
+.dr-matches h3{color:var(--g);margin:0 0 6px;font-size:17px}
+.dr-matches p[lang=ta]{font-size:13px;line-height:1.7}
+.dr-matches label{display:block;margin:12px 0}.dr-matches select{display:block;width:100%;margin-top:5px;min-height:44px;font-size:16px}
+.dr-matches .dr-pair{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:5px 0}
+.dr-matches .dr-pair button{min-height:44px;font-size:14px;border:0;background:transparent;color:#93410c;font-weight:600}
+.dr-matches .hint{margin-top:8px}
 </style>
 </head>
 <body>
@@ -993,6 +1001,7 @@ function route(){
   if(a==='diesel')return b?DieselPage(b):SiteList('diesel');
   if(a==='energy')return b?EnergyPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null,p[2]==='saved'?p[3]:''):SiteList('energy');
   if(a==='drive'){
+    if(b==='setup'&&p.length===3&&/^[A-Za-z0-9_-]{24,128}$/.test(p[2]))return driveEnergy.page('',p[2]);
     let sid='';try{sid=decodeURIComponent(b||'')}catch{}
     if(b&&!activeSites().some(site=>site.id===sid))return SiteList('energy');
     return driveEnergy.page(sid);
@@ -3121,7 +3130,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.0 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.1 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3324,7 +3333,7 @@ const driveEnergy=(()=>{
       const {writes,items}=result;
       const rows=orderRows(items);
       for(const x of rows)if(x.status!=='review'&&x.sid)log.seen[x.id]=x.version;
-      const keep=log.rows.filter(x=>x.status==='review'&&!rows.some(y=>x.id===y.id));
+      const keep=keepPending(log.rows,rows);
       const view={...log,...meta,at:nowLocal(),rows:rows.concat(keep)};
       if(savedPhone()?.key!==p.key)return;
       if(!persist(view))throw Error('storage');
@@ -3355,7 +3364,7 @@ const driveEnergy=(()=>{
       '<details class="dr-setup" '+(!p?'open':'')+'><summary>Google setup · ஒருமுறை மட்டும்</summary>'+
       '<ol lang="ta"><li>கீழே உள்ள <b>Copy script</b> பட்டனை அழுத்துங்கள். Google Apps Script-ல் உங்கள் <b>Field Record</b> project-ஐத் திறக்கவும்.'+
       '<button class="btn b-gr" type="button" id="drCopy">Copy script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
-      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home">Open Google Apps Script ↗</a></li>'+
+      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" id="drEditor" href="https://script.google.com/home">Open Google Apps Script ↗</a></li>'+
       '<li><b>Code.gs</b> பழைய code-ஐ backup எடுத்துக்கொண்டு, அதற்குப் பதிலாக புதிய code-ஐ paste செய்து <b>Save</b> செய்யவும். Services-ல் Drive API (v3) ஏற்கெனவே இருந்தால் மீண்டும் சேர்க்க வேண்டாம்.</li>'+
       '<li><b>Deploy → New deployment → ⚙ → Web app</b> தேர்வு செய்யுங்கள். <b>Execute as</b> என்பதில் <b>Me</b>, <b>Who has access</b> என்பதில் <b>Anyone</b> வைத்து <b>Deploy</b> அழுத்தவும். Folder-ஐ share செய்ய வேண்டாம்.</li>'+
       '<li>Google editor-ல் <b>connectPhone</b> தேர்வு செய்து <b>Run</b> அழுத்தவும். Google அனுமதி கேட்டால் சரிபார்க்கவும். My Drive-ல் <b>Field Record - Connect.json</b> வரும்.</li>'+
@@ -3390,14 +3399,88 @@ const driveEnergy=(()=>{
     const a=String(s).trim().match(/^(.*?)(?:\s*\((\d{4,12})\))?$/);
     return a?{name:a[1].normalize('NFKC').toLowerCase().replace(/[\s_-]+/g,''),id:a[2]||''}:{name:''};
   };
+  // Keep spelling choices on this installation. Never guess a destination.
+  const folderKey=keyFor('drive-site-links');
+  function folderLinks(){
+    try{
+      const links=JSON.parse(localStorage.getItem(folderKey)||'[]');
+      return Array.isArray(links)?links.filter(a=>a&&typeof a.name==='string'&&typeof a.label==='string'&&typeof a.sid==='string'):[];
+    }catch{return []}
+  }
+  const sameFolder=(a,b)=>{
+    const x=parseName(a),y=parseName(b);
+    return !!x.name&&x.name===y.name&&x.id===y.id;
+  };
+  function choicesFor(name){
+    const q=parseName(name);
+    // A hidden, duplicate or differently numbered exact name must be fixed in Settings.
+    if(!q.name||S.sites.some(s=>parseName(s.name).name===q.name))return [];
+    return activeSites().filter(s=>!q.id||q.id===parseName(s.name).id);
+  }
   const resolveSite=name=>{
     const q=parseName(name);
     const list=activeSites().filter(site=>{
       const x=parseName(site.name);
       return q.name&&x.name===q.name&&(!q.id||q.id===x.id);
     });
-    return list.length===1?list[0]:null;
+    if(list.length)return list.length===1?list[0]:null;
+    const links=folderLinks().filter(a=>sameFolder(name,a.name));
+    if(links.length!==1)return null;
+    const a=links[0];
+    return choicesFor(name).find(s=>s.id===a.sid&&sameFolder(s.name,a.label))||null;
   };
+  function drawFolderLinks(log,previewAgain){
+    const box=$('#drFolders');if(!box)return;
+    const names=[];
+    for(const row of log.rows){
+      if(!row.sid&&row.site&&!resolveSite(row.site)&&choicesFor(row.site).length&&
+        !names.some(n=>sameFolder(n,row.site)))names.push(row.site);
+    }
+    const links=folderLinks();
+    if(!names.length&&!links.length){box.innerHTML='';return}
+    const old=new Map($$('[data-dr-folder]').map(n=>[n.dataset.drFolder,n.value]));
+    const expanded=$('#drKnown')?.open;
+    box.innerHTML='<section class="card dr-matches">'+(names.length?
+      '<h3>Match Drive folders</h3><p lang="ta">ஒவ்வொரு Drive folder-க்கும் சரியான site-ஐத் தேர்வு செய்யுங்கள். உறுதியாகத் தெரியாவிட்டால் காலியாக விடுங்கள்.</p>'+
+      names.map(n=>'<label><b>'+esc(n)+'</b><select class="sel" data-dr-folder="'+esc(n)+'"><option value="">Choose a site…</option>'+
+        choicesFor(n).map(s=>'<option value="'+esc(s.id)+'"'+(old.get(n)===s.id?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select></label>').join('')+
+      '<button id="drMatch" class="btn b-g" type="button">Save matches</button>':'')+
+      (links.length?'<details id="drKnown" '+(expanded?'open':'')+'><summary>Saved folder matches · '+links.length+'</summary>'+
+        links.map((a,i)=>'<div class="dr-pair"><span>'+esc(a.name)+' → '+esc(a.label)+'</span><button type="button" data-dr-unlink="'+i+'">Remove</button></div>').join('')+'</details>':'')+
+      '<div id="drMatchNote" role="status" class="hint">Only on this phone. Your Drive folders and saved history stay unchanged.</div></section>';
+    const note=$('#drMatchNote');
+    async function save(next){
+      if(running){note.textContent='Please wait for the current sync.';return}
+      try{localStorage.setItem(folderKey,JSON.stringify(next))}catch{note.textContent=errors.storage;return}
+      if(previewAgain){await previewAgain();return}
+      drawFolderLinks(log);
+      if(savedPhone()&&online())await syncNow(true);
+      else toast(savedPhone()?'Saved. The next online sync will use these matches.':'Saved. Choose your readings file again.');
+    }
+    const button=$('#drMatch');
+    if(button)button.onclick=async()=>{
+      const found=[];
+      for(const sel of $$('[data-dr-folder]')){
+        if(!sel.value)continue;
+        const name=sel.dataset.drFolder,site=choicesFor(name).find(s=>s.id===sel.value);
+        if(!site||!names.includes(name))return;
+        if(found.some(a=>a.sid===site.id)){note.textContent='Choose a different site for each folder.';return}
+        found.push({name,sid:site.id,label:site.name});
+      }
+      if(!found.length){note.textContent='Select a site first.';return}
+      const next=links.filter(a=>!found.some(b=>sameFolder(a.name,b.name)));
+      if(found.some(b=>next.some(a=>a.sid===b.sid))){note.textContent='This site is already linked. Check Saved folder matches.';return}
+      if(!confirm('Use these matches for future readings on this phone?\n\n'+found.map(a=>a.name+' → '+a.label).join('\n')))return;
+      await save(next.concat(found));
+    };
+    $$('[data-dr-unlink]').forEach(b=>b.onclick=async()=>{
+      const i=Number(b.dataset.drUnlink);
+      if(links[i]&&confirm('Remove the match for '+links[i].name+'? Saved records will be kept.'))await save(links.filter((_,j)=>j!==i));
+    });
+  }
+  function keepPending(old,rows){
+    return old.filter(x=>x.status==='review'&&!rows.some(y=>y.id===x.id||(!x.sid&&x.day===y.day&&sameFolder(x.site,y.site))));
+  }
   function validDay(day){
     if(!/^20\d\d-\d\d-\d\d$/.test(day))return false;
     const d=new Date(day+'T00:00:00Z');
@@ -3500,7 +3583,7 @@ const driveEnergy=(()=>{
     const items=inputs.map(unpack).sort((a,b)=>a.day.localeCompare(b.day));
     const writes=[],counts=new Map();
     for(const x of items){
-      x.id=x.sid+'|'+x.day;
+      x.id=(x.sid||'folder:'+x.site)+'|'+x.day;
       counts.set(x.id,(counts.get(x.id)||0)+1);
     }
     for(const x of items){
@@ -3620,8 +3703,9 @@ const driveEnergy=(()=>{
       (last!==latest?'<a class="dr-latest" href="#/energy/'+esc(encodeURIComponent(sid))+'">Latest reading · '+esc(fmtDT(latest.dt))+'</a>':'')+
       (pending?'<div class="dr-wait">Check pending values in Drive import.</div>':'')+'</section>'+actions;
   }
-  function activity(log){
+  function activity(log,previewAgain){
     const el=$('#drActivity');if(!el)return;
+    drawFolderLinks(log,previewAgain);
     const actions={review:'Review needed',added:'Added',filled:'Updated',unchanged:'Already saved'};
     const preview=!!log.preview;
     if(!preview&&!log.at){el.innerHTML='';return}
@@ -3689,7 +3773,7 @@ const driveEnergy=(()=>{
     log.rows=log.rows.filter(r=>r.id!==x.id||r.version!==x.version);
     persist(log);
   }
-  function page(sid=''){
+  function page(sid='',projectId=''){
     const site=sid?siteById(sid):null;
     const current=()=>{const log=journal();return !site?log:{...log,rows:log.rows.filter(x=>x.sid===sid)}};
     const example=(site||activeSites()[0])?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
@@ -3707,15 +3791,21 @@ const driveEnergy=(()=>{
       '<textarea id="drText" class="sel dr-paste" rows="4" aria-label="Paste readings" spellcheck="false" autocomplete="off" autocorrect="off" placeholder="Site name | 01-12-2026 10:00 | 1200 1250 10 10 | Airtel 1 320 25"></textarea>'+
       '<p class="hint">Use - for a blank value. Add ? after a channel’s kWh to hold it for review. Your pasted text stays on this phone.</p>'+
       '<button type="button" class="btn b-gr" id="drPreview">Preview readings</button></details>'+
-      '<div role="status" id="drMessage" class="hint mt"></div></div></details><div id="drActivity"></div>'+sample;
+      '<div role="status" id="drMessage" class="hint mt"></div></div></details><div id="drFolders"></div><div id="drActivity"></div>'+sample;
     render(header('Google Drive screenshots',site?'#/energy/'+encodeURIComponent(sid):'#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
     bindSync();
+    const editor=$('#drEditor');
+    if(/^[A-Za-z0-9_-]{24,128}$/.test(projectId)){
+      editor.href='https://script.google.com/home/projects/'+projectId+'/edit';
+      editor.textContent='Open Field Record script ↗';
+    }
     const source=$('#driveScript').textContent.trim();
     $('#drSource').value=source;
     $('#drCopy').onclick=async()=>{
       try{
         await navigator.clipboard.writeText(source);
-        $('#drCopyStatus').textContent='Copied. Paste into Code.gs in your own project.';
+        $('#drCopyStatus').textContent='Copied. Open your project below and replace Code.gs after making a backup.';
+        editor.classList.remove('b-gr');editor.classList.add('b-g');
       }catch(e){
         const box=$('#drSource');box.parentElement.open=true;box.select();
         $('#drCopyStatus').textContent='Select and copy the script below.';
@@ -3735,11 +3825,11 @@ const driveEnergy=(()=>{
         if(fromText&&!resolveSite(allInputs[0].site))throw Error('Use the exact site name shown in Energy Reading.');
         const inputs=site?allInputs.filter(x=>resolveSite(x.site)?.id===sid):allInputs;
         if(site&&!inputs.length){
-          activity(current());msg.textContent=fromText?'That reading belongs to another site. Check the site name.':'No readings match this site. Check the folder name and choose the latest file.';return;
+          activity(current());msg.textContent=fromText?'That reading belongs to another site. Check the site name.':'No readings match this site. Open Google Drive screenshots from the site list to match folder names.';return;
         }
         const log=journal(),prepared=plan(inputs,RECS.slice(),{seen:{...log.seen}});
         const expected=signature(prepared);manualPreview=picker;
-        activity({...meta,preview:true,rows:orderRows(prepared.items)});
+        activity({...meta,preview:true,rows:orderRows(prepared.items)},()=>previewFile(file,fromText));
         msg.textContent='Preview only. Existing values are protected.';
         $('#drCancel').onclick=()=>{manualPreview=null;activity(current());msg.textContent='Cancelled. No records changed.'};
         $('#drApply').onclick=async()=>{
@@ -3750,7 +3840,7 @@ const driveEnergy=(()=>{
             const {writes,items}=await importBatch(inputs,savedLog,expected);
             const rows=orderRows(items);
             const view={...savedLog,...meta,at:nowLocal(),rows};
-            const oldHolds=savedLog.rows.filter(x=>x.status==='review'&&!rows.some(curr=>curr.id===x.id));
+            const oldHolds=keepPending(savedLog.rows,rows);
             const stored=persist({...view,rows:rows.concat(oldHolds)});
             if(!picker.isConnected)return;
             if(fromText){paste.value='';$('#drPaste').open=false}
@@ -3762,7 +3852,7 @@ const driveEnergy=(()=>{
           }catch(e){msg.textContent=e.message||'Choose the file again.';activity(current())}
           finally{manualPreview=null;busy(false)}
         };
-        $('#drActivity').scrollIntoView?.({block:'start'});
+        ($('#drMatch')?$('#drFolders'):$('#drActivity')).scrollIntoView?.({block:'start'});
       }catch(e){msg.textContent=fromText?e.message:'Choose Field Record - Energy.json from your Drive. To use images, open Energy Reading for the site.';activity(current())}
       finally{busy(false)}
     };
