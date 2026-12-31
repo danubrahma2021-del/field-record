@@ -228,6 +228,19 @@ textarea.msg[readonly]{background:#f6f9f7}
 .dr-last .dr-meters span{overflow-wrap:anywhere}.dr-view #drActivity{scroll-margin-top:76px}
 .dr-entry .dr-values span{overflow-wrap:anywhere}.dr-entry .dr-values b{font-variant-numeric:tabular-nums}
 @media(max-width:359px){.dr-entry .dr-values b{font-size:12px}.dr-last td,.dr-last th{padding:7px 5px;font-size:12px}.dr-last .dr-meters{grid-template-columns:1fr}}
+
+.dr-online{border:1px solid var(--gb);background:linear-gradient(175deg,#eefaf3,#fff 320px)}
+.dr-online .dr-split h3{color:var(--g);font-size:18px}
+.dr-online .dr-split small{background:#fff;border:1px solid var(--gb)}
+.dr-online #drLive{color:#164424;font-size:14px;line-height:1.5}
+.dr-online .dr-setup{padding:5px 11px;background:#fff;border:1px solid var(--gb);border-radius:12px}
+.dr-online .dr-setup ol{font-size:13px;line-height:1.8;padding-left:20px;margin:7px 0}
+.dr-online .dr-setup li{margin-bottom:14px}
+.dr-online .dr-setup li::marker{font-weight:700;color:var(--g)}
+.dr-online .hint:empty{display:none}
+.dr-online .btn:disabled{opacity:.56}
+.dr-online button.b-g,.dr-online a.b-g{color:#fff}
+.dr-manual>summary{font-size:15px}
 </style>
 </head>
 <body>
@@ -236,9 +249,10 @@ textarea.msg[readonly]{background:#f6f9f7}
 <div id="toast"></div>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
 <script type="text/plain" id="driveScript">
-// Field Record | Private energy screenshot scanner | v1.9
+// Field Record | Private energy screenshot scanner | v2.0
 // Run startFieldRecord in your own private Apps Script project with Drive API v3 enabled.
-// No web deployment, remote requests or phone credentials. Run stopFieldRecord to stop.
+// For phone sync deploy as Me with Anyone access, then run connectPhone once.
+// Revoke the private key with disconnectPhone. Run stopFieldRecord to stop scanning.
 const FR_ROOT = 'Field Record';
 const FR_FILE = 'Field Record - Energy.json';
 const FR_FOLDER = 'application/vnd.google-apps.folder';
@@ -630,6 +644,112 @@ function parseOps(text,ordered=false){
   }
   return result;
 }
+// The setup file is created only by the owner from the script editor. Keep it private.
+// Possession of that file authorizes one new phone for 24 hours. A new pairing
+// replaces the old phone. The live phone key is generated on the phone.
+const FR_PAIR_FILE='Field Record - Connect.json';
+function connectPhone(){
+  const url=ScriptApp.getService().getUrl();
+  if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{15,256}\/exec$/.test(url))
+    throw Error('First deploy this project as a web app. Then run connectPhone again.');
+  const p=PropertiesService.getScriptProperties();
+  if(p.getProperty('active')!=='1'||!p.getProperty('book')||
+     !ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='scanFieldRecord'))startFieldRecord();
+  else scanFieldRecord();
+  frBook_(p);
+  const lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    const invite=(Utilities.getUuid()+Utilities.getUuid()).replace(/-/g,'').toLowerCase();
+    const expires=Date.now()+24*60*60*1000;
+    const payload=JSON.stringify({format:'field-phone-1',url,invite,expires});
+    let id=p.getProperty('phoneFile'),file;
+    if(id){
+      const f=Drive.Files.get(id,{fields:FR_FIELDS});
+      if(!f.trashed){
+        frPrivate_(id,'application/json',FR_PAIR_FILE);
+        file=DriveApp.getFileById(id);
+        file.setContent(payload);
+      }
+    }
+    if(!file){
+      file=DriveApp.createFile(Utilities.newBlob(payload,'application/json',FR_PAIR_FILE));
+      id=file.getId();
+      p.setProperty('phoneFile',id);
+    }
+    frPrivate_(id,'application/json',FR_PAIR_FILE);
+    p.setProperty('phoneOffer',JSON.stringify({digest:frHash_(invite),expires}));
+    console.log('On your phone open Field Record → Energy Reading → Google Drive screenshots → Connect phone. Choose '+FR_PAIR_FILE+' from My Drive within 24 hours. Keep it private.');
+  }finally{lock.releaseLock()}
+}
+function disconnectPhone(){
+  const lock=LockService.getScriptLock();
+  lock.waitLock(10000);
+  try{
+    const p=PropertiesService.getScriptProperties();
+    p.deleteProperty('phoneDigest');
+    p.deleteProperty('phoneOffer');
+    console.log('Phone sync and unused connections revoked. Your scanner and history are unchanged.');
+  }finally{lock.releaseLock()}
+}
+function frReply_(result){
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+function doGet(){
+  return frReply_({service:'field-record-2',ok:false});
+}
+function frSameDigest_(a,b){
+  if(!a||!b||a.length!==b.length)return false;
+  let mismatches=0;
+  for(let i=0;i<a.length;i++)mismatches|=a.charCodeAt(i)^b.charCodeAt(i);
+  return mismatches===0;
+}
+function frEnroll_(p,invite,digest){
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(4000))return 'busy';
+  try{
+    // Retrying after an interrupted response is safe for this same phone.
+    if(frSameDigest_(p.getProperty('phoneDigest'),digest))return 'ok';
+    const offer=JSON.parse(p.getProperty('phoneOffer')||'null');
+    if(!offer||!Number.isFinite(offer.expires)||Date.now()>=offer.expires||
+       !frSameDigest_(offer.digest,frHash_(invite)))return 'denied';
+    frPrivate_(p.getProperty('phoneFile'),'application/json',FR_PAIR_FILE);
+    p.deleteProperty('phoneOffer');
+    p.setProperty('phoneDigest',digest);
+    return 'ok';
+  }finally{lock.releaseLock()}
+}
+// Read only. No query parameters, credential in the URL, remote scan command,
+// callback, Drive file IDs, raw OCR, pictures or historical archive in responses.
+function doPost(e){
+  const fail=reason=>frReply_({ok:false,reason});
+  try{
+    const raw=e&&e.postData&&e.postData.contents;
+    if(typeof raw!=='string'||raw.length>1024)return fail('denied');
+    const q=JSON.parse(raw);
+    const secret=v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v);
+    if(!q||q.format!=='field-phone-1'||!secret(q.key))return fail('denied');
+    const p=PropertiesService.getScriptProperties(),digest=frHash_(q.key);
+    if(q.op==='pair'&&secret(q.invite)){
+      const result=frEnroll_(p,q.invite,digest);
+      return result==='ok'?frReply_({ok:true,paired:true}):fail(result);
+    }
+    if(q.op!=='read'||!frSameDigest_(p.getProperty('phoneDigest'),digest))return fail('denied');
+    if(p.getProperty('active')!=='1')return fail('stopped');
+    const report=JSON.parse(p.getProperty('report')||'{}');
+    if(report.failed)return fail('scanner');
+    if(!report.at)return fail('busy');
+    frPrivate_(p.getProperty('root'),FR_FOLDER,FR_ROOT);
+    const {data}=frBook_(p);
+    const readings=data.readings.filter(r=>r.present===true).map(r=>({
+      site:r.site,siteLabel:r.siteLabel||'',day:r.day,time:r.time||'',
+      meters:r.meters,channels:r.channels,warnings:r.warnings,version:r.version,present:true
+    }));
+    return frReply_({ok:true,format:FR_FORMAT,updatedAt:data.updatedAt||0,
+      scannedAt:report.at,readings,status:{pending:report.pending||0,notes:data.status?.notes||[]}});
+  }catch(err){return fail('unavailable')}
+}
+
 
 </script>
 <script>
@@ -854,7 +974,7 @@ function estimateChannel(sid,op,ch,dt){
 
 /* ================= LAYOUT ================= */
 function header(title,back){
-  return `<div class="hd">${back?`<button class="ib" onclick="goBack('${back}')">${I.back}</button>`:'<div style="width:6px"></div>'}<h1>${esc(title)}</h1><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="On this phone only. Open settings for backup"><span class="dot"></span>This phone</button></div>`;
+  return `<div class="hd">${back?`<button class="ib" onclick="goBack('${back}')">${I.back}</button>`:'<div style="width:6px"></div>'}<h1>${esc(title)}</h1><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="Open settings and Drive sync"><span class="dot"></span><span data-dr-chip>${driveEnergy.isPaired()?(navigator.onLine===false?'Waiting':'Drive sync'):'This phone'}</span></button></div>`;
 }
 function chipTap(){location.hash='#/settings'}
 function goBack(fallback){location.hash=fallback}
@@ -897,7 +1017,7 @@ function Home(){
   const tD=live().filter(r=>r.type==='diesel'&&dayOf(r.dt)===today).length;
   const tE=live().filter(r=>r.type==='energy'&&dayOf(r.dt)===today).length;
   render(`
-  <div class="hero"><div class="top"><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="On this phone only. Open settings for backup"><span class="dot"></span>This phone</button></div>
+  <div class="hero"><div class="top"><button type="button" class="chip" style="border:0;color:inherit" onclick="chipTap()" aria-label="Open settings and Drive sync"><span class="dot"></span><span data-dr-chip>${driveEnergy.isPaired()?(navigator.onLine===false?'Waiting':'Drive sync'):'This phone'}</span></button></div>
     <img class="applogo" src="icon-192.png" alt=""><h1>FIELD RECORD</h1><p>DG • Energy • Diesel Management</p></div>
   <div class="menu">
     <button class="mcard m-g" onclick="location.hash='#/diesel'"><div class="ic">${I.fuel}</div><div><b>Diesel Filling</b><span>Record diesel filling and DG hours</span></div><span class="ar">${I.chev}</span></button>
@@ -1424,7 +1544,7 @@ function EnergyPage(sid,driveDraft=null,savedDay=''){
     $('#opok').onclick=()=>done($('#newop').value);
   }
   render(header('Energy Reading - '+site.name,'#/energy')+`<div class="wrap">
-    ${driveDraft?'':driveEnergy.siteStatus(sid,savedDay)}
+    ${driveDraft?'':`<div id="drSaved">${driveEnergy.siteStatus(sid,savedDay)}</div>`}
     <div class="sec-t">${driveDraft?'Review reading':'New reading'}</div>
     <div class="info b" id="pinfo"></div>
     ${driveNote}${shotBox(true)}
@@ -2974,7 +3094,7 @@ function Settings(){
   render(header('Settings','')+`<div class="wrap">
     ${driveEnergy.link()}
     <div class="card"><h3>Saved on this phone</h3>
-      <div class="hint" style="margin:0 0 12px">Records stay in this browser or Home Screen app. Save a backup in Files before clearing site data or switching devices.</div>
+      <div class="hint" style="margin:0 0 12px">Drive auto sync imports screenshot readings when connected. Other records and edits stay in this browser or Home Screen app. Back up before clearing site data or switching devices.</div>
       <a class="btn b-g" href="#/import" style="text-decoration:none">${I.xls}Import Excel</a>
       <div class="btns"><button class="btn b-gr" id="s-json">${I.save}Backup JSON</button><button class="btn b-gr" id="s-imp">Restore JSON</button></div>
       <input type="file" id="s-impf" accept=".json,application/json" hidden>
@@ -3001,7 +3121,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.9 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.0 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3055,9 +3175,214 @@ async function loadSample(){
 }
 function sampleOps(k){const base={Airtel:[12.5,22],Vodafone:[10,18],BSNL:[11.2,20],Jio:[9.8,17.5]};const o={};OPS.forEach(op=>{if(!base[op])return;o[op]={};CHS.forEach(c=>{const [kw,a]=base[op];o[op][c]={kw:r2(kw-c*.4+k*.3),amp:r2(a-c*.6+k*.5)}})});return o}
 
-/* Private Drive file import. No network credentials or automatic phone sync. */
+/* Private Drive import and optional paired online sync. */
 const driveEnergy=(()=>{
   const stateKey=keyFor('drive-private-history');
+  // The credential stays separate from the settings, history and backup exports.
+  const phoneKey=keyFor('drive-paired-v1'),pendingKey=keyFor('drive-pending-v1');
+  const execURL=s=>typeof s==='string'&&/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{15,256}\/exec$/.test(s);
+  const secret=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
+  function savedPhone(k=phoneKey){
+    try{
+      const p=JSON.parse(localStorage.getItem(k)||'null');
+      if(p&&execURL(p.url)&&secret(p.key))return p;
+    }catch{}
+    return null;
+  }
+  function phoneSecret(){
+    const bytes=new Uint8Array(32);crypto.getRandomValues(bytes);
+    return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('');
+  }
+  const errors={
+    offline:'Waiting for internet. Sync resumes when you are online.',
+    setup:'Choose Field Record - Connect.json from your own My Drive.',
+    expired:'This connection expired. Run connectPhone again and choose the new file.',
+    busy:'The scanner is busy. Try again shortly.',
+    denied:'The phone key is no longer valid. Run connectPhone again to pair.',
+    scanner:'The last scan failed. Check the private Drive folder and run scanFieldRecord in Google.',
+    stopped:'Scanning is paused. Run startFieldRecord in Apps Script.',
+    network:'Cannot reach Google. Check internet and the web app deployment. Access must be Anyone.',
+    storage:'Could not save on this phone. Check available storage.',
+    unavailable:'Google could not open the private readings file. Check the scanner and retry.',
+    stale:'The preview changed. The next sync will check again.',
+    invalid:'Unexpected reply. Check the version of the deployed script.',
+    used:'Connection file already used or expired. Run connectPhone again.'
+  };
+  const explain=e=>Object.hasOwn(errors,e?.message)?errors[e.message]:errors.network;
+  let running=false,lastAttempt=0,phoneMessage='',manualPreview=null,phoneError=false;
+  const online=()=>navigator.onLine!==false;
+  const stamp=t=>t?new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+  function syncState(p=savedPhone()){
+    if(!p)return 'Connect this phone once for auto sync';
+    if(!online())return errors.offline;
+    if(running)return 'Checking Drive…';
+    if(phoneMessage)return phoneMessage;
+    return p.at?'Last sync '+stamp(p.at):'Connected · waiting for the first sync';
+  }
+  function paintSync(){
+    const p=savedPhone();
+    $$('[data-drive-status]').forEach(el=>{el.textContent=syncState(p)});
+    $$('[data-dr-chip]').forEach(el=>{el.textContent=p?(online()?'Drive sync':'Waiting'):'This phone'});
+    const node=$('#drLive');
+    if(node)node.textContent=p&&!online()?errors.offline:phoneMessage||syncState(p);
+    const stampNode=$('#drScan');
+    if(stampNode)stampNode.textContent=p?.scannedAt?'Google scan '+stamp(p.scannedAt)+(Date.now()-p.scannedAt>30*60000?' · Check your scheduled scan.':''):'';
+    const badge=$('#drBadge');
+    if(badge)badge.textContent=!p?'Setup':!online()?'Offline':running?'Syncing':phoneError?'Retry':p.attention?'Review':'Connected';
+    for(const id of ['#drConnect','#drSync','#drForget']){
+      const btn=$(id);if(btn)btn.disabled=running;
+    }
+  }
+  async function requestPhone(p,op,invite){
+    if(!online())throw Error('offline');
+    if(!execURL(p?.url)||!secret(p?.key))throw Error('setup');
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),45000);
+    try{
+      let response;
+      try{
+        response=await fetch(p.url,{method:'POST',mode:'cors',credentials:'omit',
+          redirect:'follow',cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal,
+          headers:{'Content-Type':'text/plain;charset=UTF-8'},
+          body:JSON.stringify({format:'field-phone-1',op,key:p.key,invite})});
+      }catch{throw Error('network')}
+      if(!response.ok)throw Error('network');
+      const raw=await response.text();
+      if(raw.length>12*1024*1024)throw Error('invalid');
+      let data;
+      try{data=JSON.parse(raw)}catch{throw Error('network')}
+      if(data?.ok!==true)throw Error(data?.reason==='denied'&&op==='pair'?'used':data?.reason||'invalid');
+      return data;
+    }finally{clearTimeout(timer)}
+  }
+  async function pairPhone(file){
+    if(!file||running||manualPreview?.isConnected){phoneMessage='Finish the preview before connecting.';return}
+    running=true;phoneMessage='Connecting to your Google script…';paintSync();
+    let paired=false;
+    try{
+      if(!online())throw Error('offline');
+      if(!file.size||file.size>4096)throw Error('setup');
+      let v;
+      try{v=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}catch{throw Error('setup')}
+      if(v?.format!=='field-phone-1'||!execURL(v.url)||!secret(v.invite)||!Number.isFinite(v.expires))throw Error('setup');
+      if(v.expires<=Date.now())throw Error('expired');
+      const saved=savedPhone(),prior=savedPhone(pendingKey);
+      if(saved&&!confirm('Connect a new Drive scanner on this phone? Your previous records will be kept.')){phoneMessage='Connection unchanged.';return}
+      // Keep an unconfirmed key so an interrupted pairing can be retried with the same file.
+      const p=prior&&prior.url===v.url&&prior.expires===v.expires?prior:{url:v.url,key:phoneSecret(),expires:v.expires};
+      try{localStorage.setItem(pendingKey,JSON.stringify(p))}catch{throw Error('storage')}
+      const result=await requestPhone(p,'pair',v.invite);
+      if(result.paired!==true)throw Error('invalid');
+      try{localStorage.setItem(phoneKey,JSON.stringify({key:p.key,url:p.url}));localStorage.removeItem(pendingKey)}catch{throw Error('storage')}
+      phoneError=false;phoneMessage='Phone connected. Checking for readings…';paired=true;
+    }catch(e){phoneMessage=explain(e)}
+    finally{running=false;paintSync()}
+    if(paired){
+      if(location.hash.startsWith('#/drive'))route();
+      await syncNow(true);
+    }
+  }
+  function forgetPhone(){
+    if(running||!confirm('Stop automatic Drive sync on this phone? Saved readings will be kept. To revoke the key at Google, run disconnectPhone in Apps Script.'))return;
+    localStorage.removeItem(phoneKey);localStorage.removeItem(pendingKey);
+    phoneMessage='Disconnected. This phone will not request readings.';lastAttempt=0;route();
+  }
+  function updateScreens(writes,view){
+    const path=(location.hash||'#/').slice(2).split('/');
+    const modalOpen=!!$('#modal')?.innerHTML;
+    if(path[0]==='drive'&&!manualPreview?.isConnected){
+      const sid=$('#drLive')?.dataset?.site;
+      activity(sid?{...view,rows:view.rows.filter(x=>x.sid===sid)}:view);
+    }
+    if(path[0]==='energy'&&path[1]){
+      const slot=$('#drSaved');
+      if(slot&&siteById(path[1]))slot.innerHTML=siteStatus(path[1],path[2]==='saved'?path[3]:'');
+    }
+    if(writes.length){
+      if(!modalOpen&&(path[0]===''||(path[0]==='energy'&&!path[1])))route();
+      toast('Drive · '+writes.length+(writes.length===1?' energy record updated':' energy records updated'));
+    }
+  }
+  async function syncNow(force=false){
+    const p=savedPhone();
+    if(!p||running)return;
+    const skip=()=>manualPreview?.isConnected||(location.hash.endsWith('/drive')&&location.hash.startsWith('#/energy/'));
+    if(!online()){phoneMessage=errors.offline;paintSync();return}
+    if(skip()){phoneMessage='Finish or cancel the current review to sync.';paintSync();return}
+    if(!force&&(document.hidden||Date.now()-lastAttempt<45000))return;
+    lastAttempt=Date.now();running=true;phoneMessage='Checking Drive…';paintSync();
+    try{
+      const data=await requestPhone(p,'read');
+      if(!Number.isFinite(data.scannedAt)||data.scannedAt<=0)throw Error('invalid');
+      let parsed;
+      try{parsed=parseBook(data)}catch{throw Error('invalid')}
+      if(savedPhone()?.key!==p.key||skip()||!online()){phoneMessage='Sync paused. Will retry automatically.';return}
+      const {inputs,meta}=parsed,log=journal();
+      // A second tab may have imported or edited a record since this one opened.
+      // Recheck the current records in the same transaction that fills blanks.
+      let result;
+      try{result=await importBatch(inputs,log,null,p.key)}catch{throw Error('stale')}
+      const {writes,items}=result;
+      const rows=orderRows(items);
+      for(const x of rows)if(x.status!=='review'&&x.sid)log.seen[x.id]=x.version;
+      const keep=log.rows.filter(x=>x.status==='review'&&!rows.some(y=>x.id===y.id));
+      const view={...log,...meta,at:nowLocal(),rows:rows.concat(keep)};
+      if(savedPhone()?.key!==p.key)return;
+      if(!persist(view))throw Error('storage');
+      const count=view.rows.filter(x=>x.status==='review').length;
+      p.at=Date.now();p.scannedAt=data.scannedAt;p.attention=count>0||meta.pending>0||!!meta.notes.length||p.at-p.scannedAt>1800000;
+      try{localStorage.setItem(phoneKey,JSON.stringify(p))}catch{throw Error('storage')}
+      phoneError=false;phoneMessage='Synced '+stamp(p.at)+(writes.length?' · '+writes.length+' updated':inputs.length?' · up to date':' · no readings found')+
+        (count?' · '+count+' to review':'')+(meta.pending?' · '+meta.pending+' pending':'');
+      updateScreens(writes,view);
+    }catch(e){phoneError=true;phoneMessage=explain(e)}
+    finally{running=false;paintSync()}
+  }
+  function startOnline(){
+    window.addEventListener('online',()=>syncNow(true));
+    window.addEventListener('offline',()=>{phoneMessage=errors.offline;paintSync()});
+    window.addEventListener('pageshow',()=>syncNow());
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncNow()});
+    window.addEventListener('hashchange',()=>syncNow());
+    setInterval(()=>syncNow(),120000);
+    syncNow(true);
+  }
+  function syncPanel(sid){
+    const p=savedPhone();
+    return '<section class="card dr-online"><div class="dr-split"><h3>Drive auto sync</h3><small id="drBadge">'+(p?'Connected':'Setup')+'</small></div>'+
+      '<p id="drLive" role="status" data-site="'+esc(sid)+'">'+esc(phoneMessage||syncState(p))+'</p>'+
+      '<div id="drScan" class="hint"></div>'+
+      (p?'<button class="btn b-g" id="drSync" type="button">Sync now</button>':'')+
+      '<details class="dr-setup" '+(!p?'open':'')+'><summary>Google setup · ஒருமுறை மட்டும்</summary>'+
+      '<ol lang="ta"><li>கீழே உள்ள <b>Copy script</b> பட்டனை அழுத்துங்கள். Google Apps Script-ல் உங்கள் <b>Field Record</b> project-ஐத் திறக்கவும்.'+
+      '<button class="btn b-gr" type="button" id="drCopy">Copy script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
+      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home">Open Google Apps Script ↗</a></li>'+
+      '<li><b>Code.gs</b> பழைய code-ஐ backup எடுத்துக்கொண்டு, அதற்குப் பதிலாக புதிய code-ஐ paste செய்து <b>Save</b> செய்யவும். Services-ல் Drive API (v3) ஏற்கெனவே இருந்தால் மீண்டும் சேர்க்க வேண்டாம்.</li>'+
+      '<li><b>Deploy → New deployment → ⚙ → Web app</b> தேர்வு செய்யுங்கள். <b>Execute as</b> என்பதில் <b>Me</b>, <b>Who has access</b> என்பதில் <b>Anyone</b> வைத்து <b>Deploy</b> அழுத்தவும். Folder-ஐ share செய்ய வேண்டாம்.</li>'+
+      '<li>Google editor-ல் <b>connectPhone</b> தேர்வு செய்து <b>Run</b> அழுத்தவும். Google அனுமதி கேட்டால் சரிபார்க்கவும். My Drive-ல் <b>Field Record - Connect.json</b> வரும்.</li>'+
+      '<li>வழக்கமாகப் பயன்படுத்தும் போன் app-ல் <b>Connect phone</b> அழுத்தி அந்த file-ஐ ஒருமுறை தேர்வு செய்யவும். 24 மணி நேரத்துக்குள் பயன்படுத்தவும். யாருக்கும் பகிர வேண்டாம்.</li></ol>'+
+      '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
+      '<details><summary>English setup instructions</summary><p>Back up Code.gs. Paste this script into your existing private project. Save and ensure Drive API v3 is enabled under Services. Deploy a new web app as Me with Anyone access. Return to the editor and run connectPhone. Review Google’s permissions. On your usual phone, choose Field Record - Connect.json from My Drive within 24 hours. Pairing replaces any previous phone key.</p></details></details>'+
+      '<input hidden type="file" id="drPairFile"><button class="btn '+(p?'b-gr':'b-g')+'" type="button" id="drConnect">'+(p?'Replace connection':'Connect phone')+'</button>'+
+      '<p id="drPairNote" class="hint" role="status"></p>'+
+      (p?'<p>Checks when this app opens, reconnects and every 2 minutes while visible. Google normally checks the folders every 10 minutes.</p>':'<p class="hint">Choose <b>Field Record - Connect.json</b> from your own Drive. Never share this file. Pairing replaces a previous phone key.</p>')+
+      '<details><summary>Privacy and access</summary><p>Anyone can contact the web address. The script requires a private key to return readings. It does not return screenshots or your archive. Only use a connection file from your own Google project. This app reads from Drive and keeps your existing records on this phone. Manual edits remain on this phone.</p>'+
+      '<p>Google uses temporary Docs for OCR and moves those Docs to Trash. Run disconnectPhone to revoke the key from Google, connectPhone to issue a new file or stopFieldRecord to pause scanning. Keep the Drive folders and script project private.</p>'+
+      (p?'<button class="btn b-gr" id="drForget" type="button">Disconnect this phone</button>':'')+'</details></section>';
+  }
+  function bindSync(){
+    const file=$('#drPairFile');
+    $('#drConnect').onclick=()=>{file.value='';file.click()};
+    file.onchange=async()=>{
+      const node=$('#drPairNote');node.textContent='Connecting…';
+      await pairPhone(file.files?.[0]);
+      if(node.isConnected)node.textContent=phoneMessage;
+    };
+    const refresh=$('#drSync'),forget=$('#drForget');
+    if(refresh)refresh.onclick=()=>syncNow(true);
+    if(forget)forget.onclick=forgetPhone;
+    paintSync();
+  }
+
   let review=null;
   const journal=()=>{try{const value=JSON.parse(localStorage.getItem(stateKey)||'null');if(value)return value}catch(e){}return {seen:{},rows:[],notes:[]}};
   const labels={kwh:'EB kWh',kvah:'EB kVAh',dg:'DG HMR',piu:'PIU HMR'};
@@ -3231,7 +3556,7 @@ const driveEnergy=(()=>{
     return {writes,items};
   }
   // Recheck stored readings inside one transaction, including changes made by another tab.
-  function importBatch(inputs,log,approved){
+  function importBatch(inputs,log,approved,pairedKey=''){
     return new Promise((resolve,reject)=>{
       const tx=DB.db.transaction('records','readwrite');
       const store=tx.objectStore('records');
@@ -3242,15 +3567,20 @@ const driveEnergy=(()=>{
           const stored=all.find(r=>r.id==='config-sites');
           if(stored&&(stored.updatedAt||0)>(S.sitesAt||0))applySiteConfig(stored);
           result=plan(inputs,all,log);
-          // If the proposed data changed while the preview was open, show a new preview.
-          if(signature(result)!==approved){tx.abort();return}
+          // Manual imports require an unchanged preview. An online import requires
+          // the same paired device throughout, and only writes safe fields from plan().
+          if(pairedKey){
+            if(savedPhone()?.key!==pairedKey||!online()||manualPreview?.isConnected){tx.abort();return}
+          }else if(signature(result)!==approved){tx.abort();return}
           for(const rec of result.writes)store.put(rec);
         }catch(err){tx.abort()}
       };
       tx.onabort=()=>reject(Error('No changes saved. Refresh the preview and check available storage.'));
       tx.oncomplete=()=>{
-        // Preserve edits in progress elsewhere in the app.
-        for(const r of result.writes){
+        // Only refresh the imported site and day, preserving other work in progress.
+        const touched=pairedKey?new Set(result.items.filter(x=>x.sid).map(x=>x.id)):null;
+        const refresh=touched?all.filter(r=>r.type==='energy'&&touched.has(r.site+'|'+dayOf(r.dt))):result.writes;
+        for(const r of refresh){
           const idx=RECS.findIndex(a=>a.id===r.id);
           if(idx===-1)RECS.push(r);else if(r.updatedAt>=(RECS[idx].updatedAt||0))RECS[idx]=r;
         }
@@ -3261,15 +3591,15 @@ const driveEnergy=(()=>{
   const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.4 8a5 5 0 0 1 0 10M12 12v9m-3-3 3 3 3-3"/></svg>';
   function link(){
     const log=journal(),n=log.rows.filter(r=>r.status==='review').length;
-    const state=n?n+' to review':log.at?'Last import '+fmtDT(log.at):'Import a private readings file';
-    return '<a href="#/drive" class="dr-link">'+icon+'<span><b>Google Drive screenshots</b><small data-drive-status>'+esc(state)+'</small></span>'+I.chev+'</a>';
+    const state=syncState();
+    return '<a href="#/drive" class="dr-link">'+icon+'<span><b>Google Drive screenshots</b><small>'+(n?n+' to review · ':'')+'<span data-drive-status>'+esc(state)+'</span></small></span>'+I.chev+'</a>';
   }
   function siteStatus(sid,savedDay=''){
     const log=journal(),pending=log.rows.filter(x=>x.sid===sid&&x.status==='review').length;
     const records=recsOf(sid,'energy'),latest=records.at(-1);
     const last=records.find(r=>dayOf(r.dt)===savedDay)||latest;
     const actions='<a class="dr-link" href="#/drive/'+esc(encodeURIComponent(sid))+'">'+icon+
-      '<span><b>Import from Drive</b><small>'+(pending?pending+' to review · ':'')+'Choose your file or paste readings</small></span>'+I.chev+'</a>';
+      '<span><b>'+(savedPhone()?'Drive auto sync':'Import from Drive')+'</b><small>'+(pending?pending+' to review · ':'')+'<span data-drive-status>'+esc(syncState())+'</span></small></span>'+I.chev+'</a>';
     if(!last)return actions+'<div class="hint">No energy readings saved on this phone for this site.</div>';
     const channels=[];
     for(const [name,values] of Object.entries(last.data.ops||{})){
@@ -3367,9 +3697,9 @@ const driveEnergy=(()=>{
       '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
       '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Keep PNG or JPG screenshots in screen order.</p>'+
       '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
-    const form='<div class="card dr-intro"><div class="dr-split"><h3>Private Drive import</h3><small>Manual</small></div>'+
+    const form=syncPanel(sid)+'<details class="card dr-manual"><summary>Manual import · Paste readings</summary><div class="dr-intro">'+
       (site?'<b class="dr-current">'+esc(site.name)+'</b>':'')+
-      '<p>Automatic phone sync is off. Choose <b>Field Record - Energy.json</b> from My Drive or Downloads, or paste readings below. '+(site?'Only this site will be shown. ':'')+'Review the values, then save on this phone.</p>'+
+      '<p>Choose <b>Field Record - Energy.json</b> from My Drive or Downloads, or paste readings below. '+(site?'Only this site will be shown. ':'')+'Review the values, then save on this phone.</p>'+
       '<button type="button" class="btn b-g" id="drSelect">'+icon+'Choose readings file</button>'+
       '<input id="drFile" type="file" hidden>'+
       '<details id="drPaste" class="mt"><summary>Paste readings</summary>'+
@@ -3377,17 +3707,9 @@ const driveEnergy=(()=>{
       '<textarea id="drText" class="sel dr-paste" rows="4" aria-label="Paste readings" spellcheck="false" autocomplete="off" autocorrect="off" placeholder="Site name | 01-12-2026 10:00 | 1200 1250 10 10 | Airtel 1 320 25"></textarea>'+
       '<p class="hint">Use - for a blank value. Add ? after a channel’s kWh to hold it for review. Your pasted text stays on this phone.</p>'+
       '<button type="button" class="btn b-gr" id="drPreview">Preview readings</button></details>'+
-      '<div role="status" id="drMessage" class="hint mt"></div></div><div id="drActivity"></div>'+sample+
-      '<details class="card"><summary>How the private scanner works</summary>'+
-      '<p>Your Google script checks your private folder every 10 minutes after setup. It keeps a copy of the readings in My Drive. Automatic phone sync is off.</p>'+
-      '<p>The script reads screenshots using temporary Google Docs and moves those documents to Trash. It leaves your images in place. Keep the project, folder and readings file private.</p>'+
-      '<p>Run <b>startFieldRecord</b> once in your existing Apps Script project to start, <b>scanFieldRecord</b> for an extra check, or <b>stopFieldRecord</b> to stop. No web deployment or pairing code is needed.</p>'+
-      '<details><summary>Set up or update the scanner</summary><p>For an existing project, save a backup of Code.gs first. Replace its contents with the v1.9 script, save and run <b>scanFieldRecord</b>. Keep the same project and schedule. The new version rechecks older screenshots once.</p>'+
-      '<p>Copy the script into a new private project. Save, then select <b>Services → + → Drive API (v3) → Add</b>. Run <b>startFieldRecord</b> and review Google’s permissions.</p>'+
-      '<button class="btn b-gr" id="drCopy">Copy setup script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
-      '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
-      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home">Open Google Apps Script ↗</a></details></details>';
+      '<div role="status" id="drMessage" class="hint mt"></div></div></details><div id="drActivity"></div>'+sample;
     render(header('Google Drive screenshots',site?'#/energy/'+encodeURIComponent(sid):'#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
+    bindSync();
     const source=$('#driveScript').textContent.trim();
     $('#drSource').value=source;
     $('#drCopy').onclick=async()=>{
@@ -3406,7 +3728,7 @@ const driveEnergy=(()=>{
     const busy=on=>{choose.disabled=preview.disabled=paste.disabled=on};
     const previewFile=async(file,fromText=false)=>{
       if(!fromText&&!file)return;
-      busy(true);msg.textContent='Checking readings on your phone…';
+      manualPreview=null;busy(true);msg.textContent='Checking readings on your phone…';
       try{
         const {inputs:allInputs,meta}=fromText?pasteInput(paste.value):await readPrivateFile(file);
         if(!picker.isConnected)return;
@@ -3416,10 +3738,10 @@ const driveEnergy=(()=>{
           activity(current());msg.textContent=fromText?'That reading belongs to another site. Check the site name.':'No readings match this site. Check the folder name and choose the latest file.';return;
         }
         const log=journal(),prepared=plan(inputs,RECS.slice(),{seen:{...log.seen}});
-        const expected=signature(prepared);
+        const expected=signature(prepared);manualPreview=picker;
         activity({...meta,preview:true,rows:orderRows(prepared.items)});
         msg.textContent='Preview only. Existing values are protected.';
-        $('#drCancel').onclick=()=>{activity(current());msg.textContent='Cancelled. No records changed.'};
+        $('#drCancel').onclick=()=>{manualPreview=null;activity(current());msg.textContent='Cancelled. No records changed.'};
         $('#drApply').onclick=async()=>{
           const apply=$('#drApply'),cancel=$('#drCancel');
           apply.disabled=cancel.disabled=true;busy(true);
@@ -3438,15 +3760,15 @@ const driveEnergy=(()=>{
               (stored?'':' Storage is low. The import summary could not be saved.');
             toast(writes.length?'Energy import complete.':'Review complete.');
           }catch(e){msg.textContent=e.message||'Choose the file again.';activity(current())}
-          finally{busy(false)}
+          finally{manualPreview=null;busy(false)}
         };
-        if(fromText)$('#drActivity').scrollIntoView?.({block:'start'});
+        $('#drActivity').scrollIntoView?.({block:'start'});
       }catch(e){msg.textContent=fromText?e.message:'Choose Field Record - Energy.json from your Drive. To use images, open Energy Reading for the site.';activity(current())}
       finally{busy(false)}
     };
     picker.onchange=()=>previewFile(picker.files?.[0]);
     preview.onclick=()=>previewFile(null,true);
-    paste.oninput=()=>{activity(current());msg.textContent='Preview your changes before saving.'};
+    paste.oninput=()=>{manualPreview=null;activity(current());msg.textContent='Preview your changes before saving.'};
   }
   function persist(log){
     try{
@@ -3464,8 +3786,11 @@ const driveEnergy=(()=>{
   async function readPrivateFile(file){
     if(!file.size||file.size>12*1024*1024)throw Error();
     const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
-    if(data?.format!=='field-energy-1'||!Array.isArray(data.readings))throw Error();
-    const inputs=data.readings.filter(a=>a?.present===true);
+    return parseBook(data);
+  }
+  function parseBook(data){
+    if(data?.format!=='field-energy-1'||!Array.isArray(data.readings)||data.readings.length>10000)throw Error();
+    const inputs=data.readings.filter(a=>a?.present===true).map(r=>({...r,pasted:false}));
     const str=(v,max)=>typeof v==='string'&&v.length<=max;
     for(const r of inputs){
       if(!str(r.site,120)||!r.site.trim()||!str(r.day,10)||!validDay(r.day)||!str(r.time,5)||
@@ -3478,13 +3803,14 @@ const driveEnergy=(()=>{
       data.status.notes.slice(0,30).map(v=>String(v).slice(0,200)):[],pending:Number(data.status?.pending)||0};
     return {inputs,meta};
   }
-  return {page,link,draftFor,fillDraft,reviewed,siteStatus};
+  return {page,link,draftFor,fillDraft,reviewed,siteStatus,startOnline,isPaired:()=>!!savedPhone()};
 })();
 
 /* ================= BOOT ================= */
 (async function(){
   try{await DB.open();RECS=await DB.all();applySiteConfig(RECS.find(r=>r.id==='config-sites'))}catch(e){$('#app').innerHTML='<div class="wrap"><h2>Storage unavailable</h2><p>Please allow website storage and reopen Field Record to save readings.</p><button class="btn b-g" onclick="location.reload()">Try again</button></div>';return}
   route();
+  driveEnergy.startOnline();
   setTimeout(()=>autoPrice(),2500);
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
