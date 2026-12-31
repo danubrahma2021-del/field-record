@@ -201,6 +201,18 @@ textarea.msg[readonly]{background:#f6f9f7}
 .foot .hrt{color:#e5484d}
 .foot small{display:block;font-size:10.5px;opacity:.85;margin-top:4px}
 .applogo{width:84px;height:84px;border-radius:22px;box-shadow:0 6px 18px rgba(0,0,0,.25);display:block;margin:0 auto}
+.dr-link{display:flex;align-items:center;gap:12px;text-decoration:none;background:var(--gl);color:var(--g);padding:12px 14px;border-radius:13px;margin-bottom:14px}
+.dr-link svg{width:24px;height:24px;flex:none}.dr-link svg:last-child{width:18px;margin-left:auto}
+.dr-link small{display:block;margin-top:3px;color:#456655}
+.dr-view{line-height:1.5;font-size:14px;overflow-wrap:anywhere}.dr-view p{margin:8px 0}.dr-view .btn{width:100%;font-size:15px;margin:10px 0 0;padding:12px;text-decoration:none}
+.dr-view .inp{margin-top:8px}.dr-view .dr-intro{background:var(--gl);border-color:var(--gb)}.dr-intro h3{color:var(--g)}
+.dr-view ol,.dr-view ul{padding-left:21px}.dr-view li{margin-bottom:10px}
+.dr-view a,.dr-view summary{font-weight:650;color:var(--g);cursor:pointer}
+.dr-view summary{padding:6px 0}.dr-view details{margin:10px 0}
+.dr-view textarea{width:100%;height:160px;font:12px/1.6 monospace;border:1px solid var(--line);border-radius:8px;padding:8px}
+.dr-path>div{padding:4px 0;color:var(--g);font-weight:600}.dr-path>div:nth-of-type(2){padding-left:14px}.dr-path>div:nth-of-type(3){padding-left:28px}.dr-path>div:nth-of-type(4){padding-left:42px}
+.dr-split{display:flex;justify-content:space-between;gap:10px;align-items:center}.dr-split h3{margin:0}.dr-split small{font-weight:700;color:var(--g);background:var(--gl);border-radius:16px;padding:3px 9px;flex:none}
+.dr-split small.dr-attn{color:var(--y);background:var(--yl)}.dr-entry{margin-top:10px}.dr-entry p{font-size:13px}
 </style>
 </head>
 <body>
@@ -208,6 +220,438 @@ textarea.msg[readonly]{background:#f6f9f7}
 <div id="modal"></div>
 <div id="toast"></div>
 <input type="file" id="camIn" accept="image/*" capture="environment" hidden>
+<script type="text/plain" id="driveScript">
+// Field Record | Energy screenshots | v1.7 | private Google Apps Script
+// Enable Drive API v3 under Services. Deploy as a web app (Me, Anyone).
+// Run startFieldRecord in the editor, then enter the one-time code only on your phone.
+// Only doPost is exposed to HTTP. No request can select a Drive file or run a scan.
+const FR_ROOT = 'Field Record';
+const FR_FILE = 'Field Record - Energy.json';
+const FR_FOLDER = 'application/vnd.google-apps.folder';
+const FR_FIELDS = 'id,name,mimeType,parents,ownedByMe,shared,trashed,modifiedTime,createdTime,size,md5Checksum';
+const FR_FORMAT = 'field-energy-1';
+const OPS = ['Airtel','Vodafone','BSNL','Jio','TTSL'];
+
+function startFieldRecord(){
+  const url=ScriptApp.getService().getUrl()||'';
+  const deployment=url.match(/\/s\/([A-Za-z0-9_-]+)\/exec$/);
+  if(!deployment)throw Error('Deploy the web app first. Then run startFieldRecord again.');
+  if(typeof Drive==='undefined')throw Error('Under Services, add Drive API v3 first.');
+  const props=PropertiesService.getScriptProperties();
+  let root=props.getProperty('root');
+  if(!root){
+    const roots=frList_("name = '"+FR_ROOT+"' and 'root' in parents and mimeType = '"+FR_FOLDER+"'");
+    if(roots.length>1)throw Error('Use one private Field Record folder directly under My Drive.');
+    root=roots.length?roots[0].id:DriveApp.createFolder(FR_ROOT).getId();
+    frPrivate_(root,FR_FOLDER,FR_ROOT);
+    props.setProperty('root',root);
+  }
+  frPrivate_(root,FR_FOLDER,FR_ROOT);
+  if(!props.getProperty('book')){
+    const empty=JSON.stringify({format:FR_FORMAT,readings:[],archive:[]},null,2);
+    const file=DriveApp.createFile(Utilities.newBlob(empty,'application/json',FR_FILE));
+    props.setProperty('book',file.getId());
+  }
+  frBook_(props);
+  if(!ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='scanFieldRecord'))
+    ScriptApp.newTrigger('scanFieldRecord').timeBased().everyMinutes(10).create();
+  const pin=Utilities.getUuid().replace(/-/g,'')+Utilities.getUuid().replace(/-/g,'');
+  props.setProperties({pin:frHash_(pin),until:String(Date.now()+15*60000),active:'1'});
+  console.log('Copy the next line to Field Record on your phone. It expires in 15 minutes. Keep it private.');
+  console.log('FR1.'+deployment[1]+'.'+pin);
+}
+
+// Run in the editor to revoke access and stop this project's scanner. Files stay in Drive.
+function stopFieldRecord(){
+  const p=PropertiesService.getScriptProperties();
+  ['active','device','pin','until'].forEach(k=>p.deleteProperty(k));
+  ScriptApp.getProjectTriggers().filter(t=>t.getHandlerFunction()==='scanFieldRecord')
+    .forEach(t=>ScriptApp.deleteTrigger(t));
+}
+function frHash_(s){
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256,s,Utilities.Charset.UTF_8));
+}
+function frAuth_(s,expected){
+  if(!expected||typeof s!=='string'||!/^[a-f0-9]{64}$/.test(s))return false;
+  const h=frHash_(s);
+  let diff=h.length^expected.length;
+  for(let i=0;i<h.length;i++)diff|=h.charCodeAt(i)^expected.charCodeAt(i);
+  return diff===0;
+}
+function frJSON_(x){
+  return ContentService.createTextOutput(JSON.stringify(x)).setMimeType(ContentService.MimeType.JSON);
+}
+function doPost(e){
+  const deny=()=>frJSON_({error:'access'});
+  try{
+    if(!e||!e.postData||e.postData.contents.length>1024)return deny();
+    const q=JSON.parse(e.postData.contents);
+    const p=PropertiesService.getScriptProperties();
+    if(p.getProperty('active')!=='1')return deny();
+    if(q.action==='pair'){
+      if(typeof q.device!=='string'||!/^[a-f0-9]{64}$/.test(q.device)||!frAuth_(q.pin,p.getProperty('pin')))return deny();
+      const lock=LockService.getUserLock();
+      if(!lock.tryLock(4000))return frJSON_({error:'busy'});
+      try{
+        if(!(Number(p.getProperty('until'))>Date.now())||!frAuth_(q.pin,p.getProperty('pin')))return deny();
+        p.deleteProperty('pin'); p.deleteProperty('until');
+        p.setProperty('device',frHash_(q.device));
+        return frJSON_({paired:true});
+      }finally{lock.releaseLock()}
+    }
+    if(!frAuth_(q.device,p.getProperty('device')))return deny();
+    if(q.action==='unpair'){
+      p.deleteProperty('device');
+      return frJSON_({removed:true});
+    }
+    if(q.action!=='read')return deny();
+    const check=JSON.parse(p.getProperty('report')||'{}');
+    const book=frBook_(p).data;
+    // Return parsed readings only. Drive IDs, file names, raw text and credentials stay private.
+    const readings=book.readings.filter(r=>r.present).map(r=>({
+      site:r.site,day:r.day,time:r.time,meters:r.meters,channels:r.channels,
+      warnings:r.warnings,version:r.version,count:r.count,siteLabel:r.siteLabel
+    }));
+    return frJSON_({format:FR_FORMAT,check,readings});
+  }catch(err){return frJSON_({error:'storage'})}
+}
+function frPrivate_(id,mime,name){
+  const f=Drive.Files.get(id,{fields:FR_FIELDS});
+  if(f.trashed||f.ownedByMe!==true||f.shared!==false||f.mimeType!==mime||f.name!==name)
+    throw Error('Keep the original folder and the energy file private, in My Drive and under their original names.');
+  return f;
+}
+function frBook_(props){
+  const id=props.getProperty('book');
+  frPrivate_(id,'application/json',FR_FILE);
+  const file=DriveApp.getFileById(id);
+  const data=JSON.parse(file.getBlob().getDataAsString('UTF-8'));
+  if(data.format!==FR_FORMAT||!Array.isArray(data.readings)||!Array.isArray(data.archive))throw Error('Check the private readings file.');
+  return {file,data};
+}
+function frList_(where){
+  const out=[];
+  let token;
+  do{
+    const options={q:'trashed = false and ('+where+')',spaces:'drive',pageSize:1000,
+      fields:'nextPageToken,incompleteSearch,files('+FR_FIELDS+')'};
+    if(token)options.pageToken=token;
+    const page=Drive.Files.list(options);
+    if(page.incompleteSearch)throw Error('Incomplete folder list.');
+    out.push(...(page.files||[]));
+    token=page.nextPageToken;
+  }while(token);
+  return out;
+}
+function frChildren_(ids,folders){
+  const result=[];
+  for(let j=0;j<ids.length;j+=32){
+    const parents=ids.slice(j,j+32).map(id=>"'"+id+"' in parents").join(' or ');
+    result.push(...frList_("("+parents+") and mimeType "+(folders?'=':'!=')+" '"+FR_FOLDER+"'"));
+  }
+  return result;
+}
+function frDate_(raw){
+  const m=String(raw).trim().match(/^(\d{1,2}|\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2}|\d{4})$/);
+  if(!m)return '';
+  const a=m[1].length===4?[m[1],m[2],m[3]]:[m[3],m[2],m[1]];
+  if(!/^20\d\d$/.test(a[0])||a[2].length>2)return '';
+  const iso=a.map(v=>v.padStart(2,'0')).join('-');
+  const d=new Date(iso+'T00:00:00Z');
+  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===iso?iso:'';
+}
+function frFolders_(root,warn){
+  const safe=f=>f.ownedByMe===true&&f.shared===false&&!f.trashed;
+  const sites=new Map(),days=new Map(),paths=new Map();
+  for(const s of frChildren_([root],true)){
+    if(!safe(s)||!s.name.trim()||s.name.length>120){warn('Skipped a shared, unowned or invalid site folder.');continue}
+    sites.set(s.id,s.name.trim());
+  }
+  for(const f of frChildren_([...sites.keys()],true)){
+    const site=sites.get(f.parents[0]),day=frDate_(f.name);
+    if(!site||!safe(f)||!day){warn((site||'Site')+' · Check date folder '+f.name.slice(0,45)+' and keep it private.');continue}
+    const key=site.toLowerCase()+'|'+day;
+    const group={id:f.id,site,day,files:[],key};
+    days.set(f.id,group);
+    paths.set(key,(paths.get(key)||0)+1);
+  }
+  for(const f of frChildren_([...days.keys()],false)){
+    const g=days.get(f.parents[0]); if(!g)continue;
+    if(!safe(f)||!['image/jpeg','image/png'].includes(f.mimeType)||!Number(f.size)||+f.size>10*1024*1024){
+      if(f.mimeType.startsWith('image/')){g.invalid=true;warn(g.site+' · '+g.day+' needs private PNG or JPEG images up to 10 MB.')}
+      continue;
+    }
+    g.files.push(f);
+  }
+  const groups=[];
+  for(const g of days.values()){
+    if(paths.get(g.key)>1){warn(g.site+' · '+g.day+' has duplicate folders. Combine their screenshots.');continue}
+    if(!g.files.length||g.invalid)continue;
+    g.files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})||a.createdTime.localeCompare(b.createdTime)||a.id.localeCompare(b.id));
+    const seen=new Set();
+    g.files=g.files.filter(f=>{const k=f.md5Checksum||f.id;if(seen.has(k))return false;seen.add(k);return true});
+    g.version=frHash_(JSON.stringify([g.site,g.day,g.files.map(f=>f.md5Checksum||f.id+f.modifiedTime)]));
+    groups.push(g);
+  }
+  return groups.sort((a,b)=>a.day.localeCompare(b.day)||a.site.localeCompare(b.site));
+}
+function frRead_(f,parent){
+  const current=Drive.Files.get(f.id,{fields:FR_FIELDS});
+  if(current.trashed||current.shared!==false||!current.ownedByMe||current.parents[0]!==parent||
+    current.modifiedTime!==f.modifiedTime||current.mimeType!==f.mimeType)throw Error('Screenshot changed.');
+  const blob=DriveApp.getFileById(f.id).getBlob();
+  // Only the temporary Google Doc made here is moved to Trash. The screenshot never changes.
+  const doc=Drive.Files.create({name:'Field Record · temporary OCR',mimeType:'application/vnd.google-apps.document'},
+    blob,{ocrLanguage:'en',fields:'id'});
+  try{
+    for(let i=0;i<3;i++){
+      if(i)Utilities.sleep(1200*i);
+      try{
+        const text=DocumentApp.openById(doc.id).getBody().getText().trim();
+        if(text)return text;
+      }catch(error){if(i===2)throw error}
+    }
+    return '';
+  }finally{DriveApp.getFileById(doc.id).setTrashed(true)}
+}
+
+
+// Parse each date folder as one form. Keep repeated values only when they agree.
+function frParse_(g,pages){
+  const warnings=new Set(),meters={},fields=new Map(),stamps=new Set(),sites=new Set();
+  const check=new Map(),channels=new Map();
+  const note=x=>warnings.add(x);
+  const take=(k,v)=>{
+    if(!Number.isFinite(v)||v<0||v>999999999){note('Check '+k+'.');return}
+    if(fields.has(k)&&fields.get(k)!==v){note('Different values for '+k+'.');check.set(k,true);return}
+    fields.set(k,v);
+  };
+  const regex={
+    kwh:/As\s*Per\s*EB\s*Meter\s*\)/ig,
+    kvah:/KVAH\W{0,5}As\s*Per\s*P[I1l]U[^)]{0,28}\)/ig,
+    dg:/As\s*Per\s*HMR\s*\)/ig,
+    piu:/Hours\s*Reading\s*\(\s*As\s*Per\s*P[I1l]U[^)]{0,28}\)/ig
+  };
+  for(const p of pages){
+    if(!p.trim()){note('An image had no readable text.');continue}
+    const text=p.replace(/\s+/g,' ');
+    for(const [key,re] of Object.entries(regex)){
+      for(const m of text.matchAll(re)){
+        const match=text.slice(m.index+m[0].length).match(/^[\s*•:()✓✔©]{0,16}([+-]?\d{1,9}(?:\.\d{1,4})?)(?![\d.,:/])/);
+        if(match)take(key,Number(match[1]));
+      }
+    }
+    for(const m of text.matchAll(/\b(\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}[./-]\d{1,2}[./-]\d{1,2})(?:\s+(\d{1,2}):(\d\d)(?::\d\d)?(?:\s*([AP]M)\b)?)?/ig)){
+      if(frDate_(m[1])!==g.day)note('Screenshot date '+m[1]+' differs from its folder.');
+      if(m[2]){
+        let h=+m[2];
+        if(m[4])h=(h%12)+(m[4].toUpperCase()==='PM'?12:0);
+        if(h>23||+m[3]>59)note('Check the time.');
+        else stamps.add(String(h).padStart(2,'0')+':'+m[3]);
+      }
+    }
+    for(const m of p.matchAll(/\bsite\s+name\s*[:=-]\s*([^\r\n]{1,90})/gi))sites.add(m[1].trim());
+  }
+  if(sites.size>1)note('Multiple site names on the screenshots.');
+  if(stamps.size>1)note('Multiple reading times.');
+  const cleaned=[...new Set(pages.map(p=>p.replace(/\r/g,'').replace(/\u000c/g,'\n')))];
+  const items=parseOps(cleaned.join('\f'));
+  for(const {op,ch,f,v,partial} of items){
+    if(partial||!op||!['1','2','3','4'].includes(String(+ch))){note('Check the operator, channel and DC load.');continue}
+    const key=op+' CH'+Number(ch);
+    if(!channels.has(key))channels.set(key,{op,ch:Number(ch)});
+    take(key+' '+f,Number(v));
+  }
+  for(const k of Object.keys(regex))if(fields.has(k)&&!check.has(k))meters[k]=fields.get(k);
+  for(const [k,c] of channels)for(const f of ['kw','amp']){
+    const key=k+' '+f;
+    if(fields.has(key)&&!check.has(key))c[f]=fields.get(key);
+  }
+  if(!Object.keys(meters).length&&!channels.size)note('No energy readings found.');
+  if(!items.length&&cleaned.some(p=>/\b(?:DCEM|select channel no|DC load in amps)\b/i.test(p)))note('Could not identify the operator channel.');
+  if(cleaned.some(p=>/(?:kwh|amps?|hmr\s*\))\s*[*:=]*\s*[-−]\s*\d/i.test(p)))note('Check the negative value.');
+  return {site:g.site,day:g.day,time:[...stamps][0]||'',siteLabel:[...sites][0]||'',
+    meters,channels:[...channels.values()],warnings:[...warnings],count:g.files.length,version:g.version,
+    present:true,scannedAt:new Date().toISOString()};
+}
+
+// Google invokes this even when the phone is off. Resume long scans on the next trigger.
+function scanFieldRecord(){
+  const lock=LockService.getScriptLock();
+  if(!lock.tryLock(1000))return;
+  const props=PropertiesService.getScriptProperties(),started=Date.now();
+  const report={at:started,pending:0,notes:[],failed:false};
+  const warn=t=>{if(report.notes.length<30&&!report.notes.includes(t))report.notes.push(t)};
+  try{
+    if(props.getProperty('active')!=='1')return;
+    const root=props.getProperty('root');
+    frPrivate_(root,FR_FOLDER,FR_ROOT);
+    const {file,data}=frBook_(props);
+    const groups=frFolders_(root,warn);
+    const before=JSON.stringify(data),byKey=new Map(data.readings.map(r=>[r.site.toLowerCase()+'|'+r.day,r]));
+    for(const r of data.readings)r.present=false;
+    const todo=[];
+    for(const g of groups){
+      const old=byKey.get(g.key);
+      if(old&&old.version===g.version){old.present=true;continue}
+      todo.push(g);
+    }
+    const cache=CacheService.getScriptCache();
+    let conversions=0;
+    for(const g of todo){
+      const pages=[];
+      let ready=true;
+      try{
+        for(const f of g.files){
+          const key='ocr-'+frHash_(g.id+'|'+(f.md5Checksum||f.id+f.modifiedTime));
+          let text=cache.get(key);
+          if(text===null){
+            if(Date.now()-started>210000||conversions>=24){ready=false;break}
+            conversions++;
+            text=frRead_(f,g.id);
+            if(text.length<18000)cache.put(key,text,21600);
+          }
+          pages.push(text);
+        }
+        if(!ready){report.pending++;continue}
+        const item=frParse_(g,pages),old=byKey.get(g.key);
+        if(old){
+          data.archive.push(old);
+          data.readings[data.readings.indexOf(old)]=item;
+        }else data.readings.push(item);
+      }catch(err){
+        report.pending++;
+        warn(g.site+' · '+g.day+' could not be read. Google will retry on the next check.');
+      }
+    }
+    if(JSON.stringify(data)!==before){
+      frPrivate_(file.getId(),'application/json',FR_FILE);
+      file.setContent(JSON.stringify(data,null,2));
+    }
+    report.total=data.readings.filter(r=>r.present).length;
+    props.setProperty('report',JSON.stringify(report));
+  }catch(err){
+    props.setProperty('report',JSON.stringify({at:started,failed:true,notes:['Check the private folder, readings file and script permissions in Google Drive.']}));
+    throw err;
+  }finally{lock.releaseLock()}
+}
+
+const OP_ALIAS={jio:/^(rj[i1l][l1i]|rjio|jio|ji0|reliance)/,vi:/^(v[i1l][l1i]$|vi$|voda|idea)/,airtel:/^(airte[l1i]|bal$|bharti)/,bsnl:/^bsn[l1i]/,tcl:/^(tcl|ttsl|ttml|ttl$|tata)/};
+const opKey=n=>{const x=String(n).toLowerCase().replace(/[^a-z0-9]/g,'');for(const k in OP_ALIAS)if(OP_ALIAS[k].test(x))return k;return x};
+const escapePattern=s=>String(s).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+// Keep separate tokens for energy and current. Never derive a current from a meter value.
+const shotNumber=String.raw`(?:\d{1,3}(?:,\d{3})+\.\d+|\d{1,9}(?:[.,]\d{1,4})?|[.,]\d{1,4})`;
+function shotDecimal(raw){
+  const s=raw.includes('.')?raw.replace(/,/g,''):raw.replace(',','.');
+  return s.startsWith('.')?'0'+s:s;
+}
+function operatorText(raw){
+  return raw.replace(/^[\s\S]*?\bENERGY READING\s*\n/i,'').replace(/\bSUBMIT\s+SAVE\b[\s\S]*$/i,'').normalize('NFKC').replace(/[\u0000-\u0008\r]/g,' ').replace(/[\u2010-\u2015]/g,'-')
+    .replace(/\bamp(?:ere)?\s*\(s\)/gi,'Amps')
+    .replace(/(\d)[ \t]*([.,])[ \t]*(?=\d)/g,'$1$2')
+    .replace(/\b[oO](?=[.,]\d)/g,'0').replace(/([.,]\d*)[oO](?=\s|$)/g,(_,digits)=>digits+'0')
+    .replace(/\b(?:[dD][ .]?[cC]\s*)?(?:(?:l[o0]ad|current|reading)\s*(?:current\s*)?(?:reading\s*)?[(\[:=\s]*(?:[i1]n\s*)?)?\b[aA]\s*(?:m|rn)\s*p(?:\s*ere)?(?:\s*\(s\)|s)?\b(?:\s*\(A\))?(?:\s*reading\b)?/gi,' @A@ ')
+    .replace(/\b(?:DC\s*)?(?:l[o0]ad|current)\s*(?:current\s*)?(?:reading\s*)?[(\[:=\s]*(?:in\s*)?A\b|\bDC\s+(?:l[o0]ad|current)\b/gi,' @A@ ')
+    .replace(/\b(?:reading\s*[(\[:=\s]*(?:in\s*)?)?k\s*w(?:\s*h)?\b(?:\s*reading\b)?/gi,' @K@ ')
+    .replace(/(\d)[ \t]*A\b/g,'$1 @A@ ')
+    .replace(/\b(?:current|load)\s*(?:reading\s*)?(?=[:=])/gi,' @A@ ')
+    .replace(/(@[AK]@)\s*-\s+(?=\d)/g,'$1 ')
+    .replace(/\s*\(\s*\*\s*\)\s*/g,' ').replace(/[\t |]+/g,' ').replace(/\n\s*\n/g,'\n');
+}
+// Rows with just two numbers are safe to read only below an explicit two-unit header.
+function expandOperatorTables(text){
+  let cols=null;
+  const row=new RegExp(String.raw`^\s*(?:([a-z][a-z0-9. -]*?)\s+)?(?:ch(?:annel)?\s*)?(0?[1-4])\s+(${shotNumber})\s+(${shotNumber})\s*$`,'i');
+  return text.split('\n').map(line=>{
+    const h=line.match(/^\s*(?:(?:customer|operator)\s+)?(?:channel|ch)\s*(?:no\.?)?\s+@([AK])@\s+@([AK])@\s*$/i);
+    if(h&&h[1]!==h[2]){cols=h.slice(1);return ' ';}
+    if(cols&&line.trim()){
+      const m=line.match(row);
+      if(m)return (m[1]||'')+' CH'+m[2]+' @'+cols[0]+'@ '+m[3]+' @'+cols[1]+'@ '+m[4];
+      cols=null;
+    }
+    return line;
+  }).join('\n');
+}
+function readChannelValues(block){
+  // A phone form may show both titles above a row of numbers, or separate label/value pairs.
+  const gap=String.raw`[\s():=*#|\[\]•.]*?`,end=String.raw`(?![\d.,:/a-z])`;
+  const val='('+shotNumber+')'+end,tag='@([KA])@';
+  const pairs=new RegExp(tag+'[ ()*:]*'+tag+gap+val+'\\s+'+val,'gi');
+  const values=[];
+  const add=(key,n)=>values.push({f:key==='K'?'kw':'amp',v:shotDecimal(n)});
+  block=block.replace(pairs,(match,a,b,x,y)=>{
+    if(a!==b){add(a,x);add(b,y)}
+    return ' | ';
+  });
+  // When a row has only one visible cell beneath two headings, its column is uncertain.
+  block=block.replace(/@[KA]@[ ()]*@[KA]@\s*\n/g,' | ');
+  const single=new RegExp(tag+gap+val+'|(?:^|[\\s:(=])'+val+'[ \\t]*'+tag,'gi');
+  for(const m of block.matchAll(single))add(m[1]||m[4],m[2]||m[3]);
+  return values;
+}
+// Some galleries return selections in reverse order. A DCEM continuation
+// starts with the previous channel's load, before the next customer heading.
+function orderOperatorScreens(pages){
+  const head=[],middle=[],tail=[],other=[];
+  const load=/\bDC\s+L[o0]ad\s*\(?\s*(?:in\s*)?A(?:m|rn)p\w*[ *():\s]*\d/i;
+  for(const p of pages){
+    const i=p.search(/\b(?:select\s+)?channel\s+no/i);
+    const start=load.test(p.slice(0,i<0?undefined:i));
+    const end=i>=0&&!load.test(p.slice(i));
+    if(start&&end)middle.push(p);
+    else if(start)tail.push(p);
+    else if(end&&/DCEM/i.test(p))head.push(p);
+    else other.push(p);
+  }
+  // Reorder only an unambiguous chain, never guess the order of multiple middle pages.
+  if(head.length===1&&tail.length<=1&&middle.length<=1&&middle.length+tail.length)
+    return [...other,...head,...middle,...tail];
+  return pages;
+}
+function parseOps(text){
+  const aliases=['Bharti Airtel','Reliance Jio','Vodafone Idea','Airtel','AirteI','Airte1','Bharti','BAL','BSNL','BSN1','BSNi','Jio','Ji0','RJIL','RJ1L','RJlL','RJII','RJio','Reliance','Vodafone','Voda','Vi','VIL','VlL','V1L','VII','Idea','Tata','TTSL','TTML','TCL','TTL'];
+  const names=[...new Set([...OPS,...aliases])].filter(Boolean).sort((a,b)=>b.length-a.length).map(escapePattern).join('|');
+  const ch=String.raw`(?:select\s*)?(?:chan+e[l1i]|ch)\s*(?:n[o0]\.?|number|#)?[\s.:=*()|\[\]#-]*`;
+  const chan=ch+String.raw`([0-9Oo]?[0-9IiLlOo])\b`;
+  // Recognise a customer heading, a name preceding a channel, a channel
+  // selector, or a section boundary. A customer count is never a channel.
+  const customer=String.raw`\b(?:customer|operator)\s*(?:name\s*)?[:=\-]?\s*(?!select\b|channel\b|ch\d)(${names}|[a-z][a-z0-9]*)\b|\b(${names})\b|\b(?!select\b)([a-z][a-z0-9]*)\s+(?=(?:select\s+)?channel\s*no\b)`;
+  const boundary=String.raw`\b((?:select\s+)?channel\b|(?:other\s+opco|total|previous|prev|battery|site|rectifier|system|mains|grid|EB|DG|PIU)\b)`;
+  const markers=new RegExp(String.raw`${customer}|\b${chan}|${boundary}`,'gi');
+  const result=[];
+  let op='',channel='',have=new Set(),ignore=false;
+  function reset(){channel='';have.clear()}
+  for(const page of orderOperatorScreens(text.split('\f'))){
+    if(/\b(?:EB Cumulative|DG Running Hours|EB Power Factor|Diesel Tank Balance)\b/i.test(page)&&!/select\s+channel|DCEM|DC\s+load|\bCH\s*\d/i.test(page))continue;
+    // Keep context for a field that continues at the top of the next screenshot.
+    if(have.size===2)reset();
+    ignore=false;
+    const source=expandOperatorTables(operatorText(page));
+    function collect(block){
+      if(ignore)return;
+      for(const x of readChannelValues(block)){
+        if(op&&channel)result.push({op,ch:channel,...x});
+        else if(x.f==='amp')result.push({op,ch:channel,...x,partial:true});
+        have.add(x.f);
+      }
+    }
+    let pos=0;
+    for(const m of source.matchAll(markers)){
+      collect(source.slice(pos,m.index));pos=m.index+m[0].length;
+      if(m[4]){reset();ignore=false;channel=m[4].replace(/[oO]/g,'0').replace(/[IiLl|]/g,'1')}
+      else if(m[5]){reset();if(!/channel/i.test(m[5])){op='';ignore=true}}
+      else{
+        ignore=false;const name=opKey(m[1]||m[2]||m[3]);
+        if(name!==op){if(op||have.size)reset();op=name}
+      }
+    }
+    collect(source.slice(pos));
+  }
+  return result;
+}
+
+</script>
 <script>
 'use strict';
 /* ================= CONFIG ================= */
@@ -447,7 +891,8 @@ function route(){
   const [a,b]=p;
   if(!a)return Home();
   if(a==='diesel')return b?DieselPage(b):SiteList('diesel');
-  if(a==='energy')return b?EnergyPage(b):SiteList('energy');
+  if(a==='energy')return b?EnergyPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null):SiteList('energy');
+  if(a==='drive')return driveEnergy.page();
   if(a==='request')return b?RequestPage(b):SiteList('request');
   if(a==='msg')return MsgPage();
   if(a==='stock')return b?StockSite(b):StockHome();
@@ -493,7 +938,7 @@ function SiteList(mode){
     let sub=last?`Last: ${fmtD(last.dt)}`:'No records yet';
     if(last&&mode!=='energy'&&isNum(last.data.closing))sub+=` · Fuel ${fmtN(last.data.closing,1)} L`;
     return `<li><a href="#/${mode}/${s.id}"><span class="num">${i+1}</span><span class="nm"><b>${esc(s.name)}</b><small>${sub}</small></span><span class="ar">${I.chev}</span></a></li>`}).join('');
-  render(header(t,'#/')+`<div class="wrap" style="padding-bottom:0"><div class="sec-t">Select Site</div></div><ul class="slist ${acc}">${items}</ul>`,'home');
+  render(header(t,'#/')+`<div class="wrap" style="padding-bottom:0">${mode==='energy'?driveEnergy.link():''}<div class="sec-t">Select Site</div></div><ul class="slist ${acc}">${items}</ul>`,'home');
 }
 
 /* ================= READING FIELD COMPONENT ================= */
@@ -898,11 +1343,12 @@ function DieselPage(sid){
 }
 
 /* ================= ENERGY PAGE ================= */
-function EnergyPage(sid){
+function EnergyPage(sid,driveDraft=null){
   const site=siteById(sid);if(!site)return SiteList('energy');preloadOCR();const SOPS=siteCfg(sid).ops.slice();
   const F={dt:nowLocal(),kwh:'',kvah:'',dg:'',piu:'',src:{},ops:{}};
   const initOp=o=>{if(!F.ops[o]){F.ops[o]={};CHS.forEach(c=>F.ops[o][c]={kw:'',amp:''})}};
   SOPS.forEach(initOp);
+  const driveNote=driveEnergy.fillDraft(F,driveDraft,SOPS);
   let tab=SOPS[0];let P;const PV={};
   const LBL={kwh:'EB kWh',kvah:'EB kVAh',dg:'DG HMR',piu:'PIU HMR'};
   const prevE=()=>lastRecBefore(sid,'energy',dayOf(F.dt));
@@ -988,7 +1434,7 @@ function EnergyPage(sid){
   }
   render(header('Energy Reading - '+site.name,'#/energy')+`<div class="wrap">
     <div class="info b" id="pinfo"></div>
-    ${shotBox(true)}
+    ${driveNote}${shotBox(true)}
     <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
     ${rField('kwh','EB kWh Reading','','')}
     ${rField('kvah','EB kVAh Reading','','')}
@@ -1002,6 +1448,9 @@ function EnergyPage(sid){
     <div class="btns"><button class="btn b-g" id="save">${I.save}Save Record</button><button class="btn b-gr" id="clr">${I.clear}Clear</button></div>
   </div>`,'home');
   hints();opTable();
+  if(driveDraft)for(const k of Object.keys(LBL)){
+    $('#f-'+k).value=F[k];if(F.src[k])setSrc(F,k,F.src[k]);
+  }
   function showChannel(o){
     tab=o;opTable();
     $('#tabs').scrollIntoView?.({block:'center'});
@@ -1080,6 +1529,7 @@ function EnergyPage(sid){
   $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;setSrc(F,k,'MANUAL');chk()});
   $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR(LBL[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');chk()})});
   $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,LBL[k],F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');chk()})});
+  if(driveDraft)chk();
   $('#clr').onclick=()=>{if(confirm('Clear all entered values (all operators)?'))EnergyPage(sid)};
   $('#save').onclick=async()=>{
     for(const o of SOPS)for(const c of CHS){
@@ -1101,7 +1551,14 @@ function EnergyPage(sid){
     const pv=k=>PV[k]?{dt:PV[k].dt,v:PV[k].v}:null;
     const rec={id:dup?dup.id:uid(),type:'energy',site:sid,siteName:site.name,dt:F.dt,user:S.user,phone:S.phone,createdAt:dup?dup.createdAt:Date.now(),deleted:false,
       data:{kwh:isNum(F.kwh)?+F.kwh:'',kvah:isNum(F.kvah)?+F.kvah:'',dg:isNum(F.dg)?+F.dg:'',piu:isNum(F.piu)?+F.piu:'',ops,prevKwh:pv('kwh'),prevKvah:pv('kvah'),prevDg:pv('dg'),prevPiu:pv('piu')},src};
+    if(driveDraft&&dup){
+      for(const [o,channels] of Object.entries(dup.data.ops||{}))if(!SOPS.includes(o)){
+        ops[o]=channels;
+        for(const [k,v] of Object.entries(dup.src||{}))if(k.startsWith(o+'.'))src[k]=v;
+      }
+    }
     await putRec(rec);
+    driveEnergy.reviewed(driveDraft,rec);
     modal(`<div class="okbig"><div class="c">${I.ok}</div><b>Energy Reading Saved!</b></div>
     <div class="dl"><span>Site</span><b>${esc(site.name)}</b><span>Date</span><b>${fmtDT(rec.dt)}</b>${['kwh','kvah','dg','piu'].map(k=>`<span>${LBL[k]}</span><b>${fmtN(rec.data[k])} ${src[k]==='EST'?'(Est.)':''}</b>`).join('')}<span>Operators filled</span><b>${esc(SOPS.filter(o=>CHS.some(c=>isNum(ops[o][c].kw)||isNum(ops[o][c].amp))).join(', ')||'—')}</b></div>
     <div class="btns"><button class="btn b-gr" onclick="location.hash='#/history'">View History</button><button class="btn b-g" onclick="location.hash='#/'">Back to Menu</button></div>`);
@@ -2035,7 +2492,7 @@ function History(){
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px"><small style="color:var(--m)">${list.length} record(s)</small>
     <button class="btn b-gr" style="flex:none;padding:8px 12px;font-size:13px" onclick="exportExcel(filtered())">${I.xls}Export Excel</button></div>
-    ${list.map(r=>`<button class="rec" data-id="${r.id}"><span class="tg tg-${r.type}">${r.type.toUpperCase()}</span><span class="mid"><b>${r.type==="travel"?"Travel":r.type==="fuel"?"Petrol fill-up":esc(siteName(r.site))}</b><small>${r.type==="travel"?fmtD(r.data.day):fmtDT(r.dt)}${r.user?' · '+esc(r.user):''}${Object.values(r.src||{}).includes('EST')?' · has estimate':''}</small></span><span class="rt">${right(r)}</span></button>`).join('')||'<div class="empty">No records match the filter.</div>'}
+    ${list.map(r=>`<button class="rec" data-id="${r.id}"><span class="tg tg-${r.type}">${r.type.toUpperCase()}</span><span class="mid"><b>${r.type==="travel"?"Travel":r.type==="fuel"?"Petrol fill-up":esc(siteName(r.site))}</b><small>${r.type==="travel"?fmtD(r.data.day):fmtDT(r.dt)}${r.user?' · '+esc(r.user):''}${r.drive?' · Drive':''}${Object.values(r.src||{}).includes('EST')?' · has estimate':''}</small></span><span class="rt">${right(r)}</span></button>`).join('')||'<div class="empty">No records match the filter.</div>'}
   </div>`,'history');
   const re=()=>{HF.site=$('#hs').value;HF.type=$('#ht').value;HF.from=$('#hf').value;HF.to=$('#hto').value;History()};
   ['#hs','#ht','#hf','#hto'].forEach(s=>$(s).onchange=re);
@@ -2512,6 +2969,7 @@ function editSite(sid,back){
 /* ================= SETTINGS ================= */
 function Settings(){
   render(header('Settings','')+`<div class="wrap">
+    ${driveEnergy.link()}
     <div class="card"><h3>Saved on this phone</h3>
       <div class="hint" style="margin:0 0 12px">Records stay in this browser or Home Screen app. Save a backup in Files before clearing site data or switching devices.</div>
       <a class="btn b-g" href="#/import" style="text-decoration:none">${I.xls}Import Excel</a>
@@ -2540,7 +2998,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.6 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>1.7 · Local</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -2594,10 +3052,367 @@ async function loadSample(){
 }
 function sampleOps(k){const base={Airtel:[12.5,22],Vodafone:[10,18],BSNL:[11.2,20],Jio:[9.8,17.5]};const o={};OPS.forEach(op=>{if(!base[op])return;o[op]={};CHS.forEach(c=>{const [kw,a]=base[op];o[op][c]={kw:r2(kw-c*.4+k*.3),amp:r2(a-c*.6+k*.5)}})});return o}
 
+/* ============= OPTIONAL GOOGLE DRIVE IMPORT =============
+   Pairing information is device-local and deliberately excluded from exports. */
+const driveEnergy=(()=>{
+  const deviceKey=keyFor('drive-device-v1'),stateKey=keyFor('drive-activity-v1');
+  const load=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(_){return null}};
+  const config=()=>load(deviceKey);
+  const journal=()=>load(stateKey)||{seen:{},rows:[],notes:[]};
+  let busy=false,message='',lastAttempt=0,review=null;
+  const labels={kwh:'EB kWh',kvah:'EB kVAh',dg:'DG HMR',piu:'PIU HMR'};
+  const parseName=s=>{
+    const a=String(s).trim().match(/^(.*?)(?:\s*\((\d{4,12})\))?$/);
+    return a?{name:a[1].normalize('NFKC').toLowerCase().replace(/[\s_-]+/g,''),id:a[2]||''}:{name:''};
+  };
+  const resolveSite=name=>{
+    const q=parseName(name);
+    const list=activeSites().filter(site=>{
+      const x=parseName(site.name);
+      return q.name&&x.name===q.name&&(!q.id||q.id===x.id);
+    });
+    return list.length===1?list[0]:null;
+  };
+  function validDay(day){
+    if(!/^20\d\d-\d\d-\d\d$/.test(day))return false;
+    const d=new Date(day+'T00:00:00Z');
+    return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===day;
+  }
+  const nval=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=999999999;
+  const get=(r,f)=>f.op?r.data.ops?.[f.op]?.[f.ch]?.[f.key]:r.data[f.key];
+  const fkey=f=>f.op?f.op+'.'+f.ch+'.'+f.key:f.key;
+  const getLabel=f=>f.op?f.op+' CH'+f.ch+' '+(f.key==='kw'?'kWh':'A'):labels[f.key];
+  function set(r,f){
+    if(f.op){
+      r.data.ops=r.data.ops||{};
+      if(!Object.hasOwn(r.data.ops,f.op))r.data.ops[f.op]={};
+      const channels=r.data.ops[f.op];
+      if(!channels[f.ch])channels[f.ch]={kw:'',amp:''};
+      channels[f.ch][f.key]=f.value;
+    }else r.data[f.key]=f.value;
+    r.src[fkey(f)]='OCR';
+  }
+  function unpack(input){
+    const site=resolveSite(input.site);
+    const item={site:String(input.site||'').slice(0,120),sid:site?.id,day:input.day,time:input.time||'',
+      version:input.version,fields:[],reasons:[],status:'review'};
+    const note=x=>item.reasons.push(String(x).slice(0,180));
+    if(!site){note('Use one matching site name and check any site number.');return item}
+    if(input.siteLabel&&resolveSite(input.siteLabel)?.id!==site.id)note('The screenshot names a different site.');
+    if(!validDay(item.day)||item.day>dayOf(nowLocal()))note('Check the date folder.');
+    if(item.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time))note('Check the time.');
+    for(const warning of input.warnings||[])note(warning);
+    const seen=new Map();
+    function add(f){
+      if(!nval(f.value)){note('Invalid '+getLabel(f)+'.');return}
+      const k=fkey(f);
+      if(seen.has(k)){if(seen.get(k)!==f.value)note('Different values for '+getLabel(f)+'.');return}
+      seen.set(k,f.value);item.fields.push(f);
+    }
+    for(const key of Object.keys(labels)){
+      if(input.meters&&Object.hasOwn(input.meters,key))add({key,value:input.meters[key]});
+    }
+    for(const channel of input.channels||[]){
+      const names=siteCfg(site.id).ops.filter(o=>opKey(o)===channel.op&&!['__proto__','constructor','prototype'].includes(o));
+      if(names.length!==1||!CHS.includes(channel.ch)){
+        note('Check '+String(channel.op).toUpperCase()+' CH'+channel.ch+' in Site Settings.');continue
+      }
+      for(const key of ['kw','amp'])if(Object.hasOwn(channel,key))add({op:names[0],ch:channel.ch,key,value:channel[key]});
+    }
+    if(!item.fields.length&&!item.reasons.length)note('No readings found.');
+    return item;
+  }
+  function makeRecord(site,day,time,history){
+    const data={kwh:'',kvah:'',dg:'',piu:'',ops:{}};
+    for(const [k,prev] of Object.entries({kwh:'prevKwh',kvah:'prevKvah',dg:'prevDg',piu:'prevPiu'})){
+      const old=history.filter(r=>dayOf(r.dt)<day&&isNum(r.data[k])).pop();
+      data[prev]=old?{dt:old.dt,v:+old.data[k]}:null;
+    }
+    for(const op of siteCfg(site.id).ops){
+      if(['__proto__','constructor','prototype'].includes(op))continue;
+      data.ops[op]=Object.fromEntries(CHS.map(c=>[c,{kw:'',amp:''}]));
+    }
+    return {id:uid(),type:'energy',site:site.id,siteName:site.name,dt:day+'T'+(time||'00:00'),
+      user:S.user,phone:S.phone,createdAt:Date.now(),deleted:false,data,src:{}};
+  }
+  function plan(inputs,all,log){
+    const items=inputs.map(unpack).sort((a,b)=>a.day.localeCompare(b.day));
+    const writes=[],counts=new Map();
+    for(const x of items){
+      x.id=x.sid+'|'+x.day;
+      counts.set(x.id,(counts.get(x.id)||0)+1);
+    }
+    for(const x of items){
+      if(!x.sid)continue;
+      if(counts.get(x.id)>1){x.reasons.push('Two Drive folders match this site and day.');continue}
+      if(log.seen[x.id]===x.version){x.status='unchanged';continue}
+      if(x.reasons.length)continue;
+      const rows=all.filter(r=>r.site===x.sid&&['diesel','energy'].includes(r.type));
+      const hist=rows.filter(r=>!r.deleted).sort((a,b)=>a.dt.localeCompare(b.dt));
+      const same=rows.filter(r=>r.type==='energy'&&dayOf(r.dt)===x.day);
+      const saved=same.filter(r=>!r.deleted);
+      if(saved.length>1||(!saved.length&&same.length)){x.reasons.push('Check the duplicate or deleted record in History.');continue}
+      const original=saved[0];
+      const rec=original?JSON.parse(JSON.stringify(original)):makeRecord(siteById(x.sid),x.day,x.time,hist);
+      rec.src=rec.src||{};
+      let added=0;
+      for(const f of x.fields){
+        const old=get(rec,f),lbl=getLabel(f);
+        if(isNum(old)){
+          if(+old!==f.value)x.reasons.push(lbl+' is '+old+' on this phone and '+f.value+' in Drive.');
+          continue;
+        }
+        if(f.key!=='amp'){
+          const measured=hist.filter(r=>(!f.op||r.type==='energy')&&isNum(get(r,f)));
+          const prev=measured.filter(r=>dayOf(r.dt)<x.day).pop();
+          const next=measured.find(r=>dayOf(r.dt)>x.day);
+          if(prev&&f.value<+get(prev,f)){x.reasons.push(lbl+' is below the earlier '+get(prev,f)+'.');continue}
+          if(next&&f.value>+get(next,f)){x.reasons.push(lbl+' is above the later '+get(next,f)+'.');continue}
+        }
+        set(rec,f);added++;
+      }
+      if(x.reasons.length)continue;
+      if(added||(original?.drive?.folderDateOnly&&x.time)){
+        rec.updatedAt=Date.now();
+        rec.drive={version:x.version,folderDateOnly:original?!!original.drive?.folderDateOnly:!x.time};
+        if(original&&original.drive?.folderDateOnly&&x.time){rec.dt=x.day+'T'+x.time;rec.drive.folderDateOnly=false}
+        writes.push(rec);
+        if(original)all[all.indexOf(original)]=rec;
+        else all.push(rec);
+        x.status=original?'filled':'added';
+      }else x.status='unchanged';
+      log.seen[x.id]=x.version;
+    }
+    return {writes,items};
+  }
+  // Recheck stored readings inside one transaction, including changes made by another tab.
+  function importBatch(inputs,log,device){
+    return new Promise((resolve,reject)=>{
+      const tx=DB.db.transaction('records','readwrite');
+      const store=tx.objectStore('records');
+      const req=store.getAll();let result,all;
+      req.onsuccess=()=>{
+        try{
+          if(config()?.device!==device){tx.abort();return}
+          all=req.result;
+          const stored=all.find(r=>r.id==='config-sites');
+          if(stored&&(stored.updatedAt||0)>(S.sitesAt||0))applySiteConfig(stored);
+          result=plan(inputs,all,log);
+          for(const rec of result.writes)store.put(rec);
+        }catch(err){tx.abort()}
+      };
+      tx.onabort=()=>reject(Error('No import completed. Check storage and try again.'));
+      tx.oncomplete=()=>{
+        // Preserve edits in progress elsewhere in the app.
+        for(const r of result.writes){
+          const idx=RECS.findIndex(a=>a.id===r.id);
+          if(idx===-1)RECS.push(r);else if(r.updatedAt>=(RECS[idx].updatedAt||0))RECS[idx]=r;
+        }
+        resolve(result);
+      };
+    });
+  }
+  async function post(conn,action,pin){
+    if(!/^[a-zA-Z0-9_-]{20,220}$/.test(conn.deployment)||!/^[a-f0-9]{64}$/.test(conn.device))throw Error('Pair this phone again.');
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),75000);
+    let res;
+    try{
+      const url='https://script.google.com/macros/s/'+conn.deployment+'/exec';
+      const response=await fetch(url,{method:'POST',redirect:'follow',cache:'no-store',referrerPolicy:'no-referrer',
+        credentials:'omit',signal:abort.signal,headers:{'Content-Type':'text/plain;charset=utf-8'},
+        body:JSON.stringify({action,device:conn.device,pin})});
+      if(!response.ok)throw Error();
+      res=await response.json();
+    }catch(e){throw Error('Cannot reach your Google script. Check internet and the web app deployment, then try again.')}
+    finally{clearTimeout(timer)}
+    if(res.error==='access')throw Error(action==='pair'?'Code expired or already used. Run startFieldRecord again.':'This phone is no longer connected. Pair it again.');
+    if(res.error)throw Error('Check your private readings file and script permissions, then try again.');
+    return res;
+  }
+  function refresh(){
+    const connected=!!config(),log=journal(),reviews=log.rows.filter(x=>x.status==='review').length;
+    const line=message||(!connected?'Connect Drive':!log.at?'Waiting for Drive':reviews?reviews+' to review':log.notes.length?'Check Drive':('Synced '+fmtDT(log.at)));
+    for(const node of $$('[data-drive-status]'))node.textContent=line;
+    if($('#drActivity'))activity(log);
+    if($('#drSync'))$('#drSync').disabled=busy;
+    if($('#drDisconnect'))$('#drDisconnect').disabled=busy;
+  }
+  async function sync(manual=false){
+    const conn=config();
+    if(!conn||busy)return;
+    if(!navigator.onLine){message='Offline. Will sync when online.';refresh();return}
+    if(!manual&&(document.hidden||Date.now()-lastAttempt<30000))return;
+    lastAttempt=Date.now();busy=true;message='Checking Drive…';refresh();
+    try{
+      const res=await post(conn,'read');
+      if(config()?.device!==conn.device)return;
+      if(res.format!=='field-energy-1'||!Array.isArray(res.readings)||!res.check)throw Error('Check the script version.');
+      if(res.check.failed)throw Error('Google could not scan the folder. Check the script and Drive access.');
+      if(!res.check.at){message='Waiting for the first Google scan.';return}
+      const log=journal();
+      const {writes,items}=await importBatch(res.readings,log,conn.device);
+      log.at=nowLocal();log.checked=Number(res.check.at);
+      log.pending=Number(res.check.pending)||0;log.notes=(res.check.notes||[]).slice(0,30);
+      log.rows=items.reverse().filter(x=>x.status!=='unchanged').concat(
+        items.filter(x=>x.status==='unchanged').slice(0,15));
+      localStorage.setItem(stateKey,JSON.stringify(log));message='';
+      if(Date.now()-log.checked>45*60000)message='Drive scan is overdue. Check the Google trigger.';
+      if(writes.length){
+        const hash=location.hash;
+        if(!$('#modal .sheet')&&['','#/','#/energy','#/history','#/dash'].includes(hash)){
+          const y=window.scrollY;route();window.scrollTo(0,y);
+        }
+        toast(writes.length+' energy record'+(writes.length===1?'':'s')+' updated from Drive.');
+      }else if(manual)toast(items.some(x=>x.status==='review')?'Check the readings marked for review.':'No new readings yet.');
+    }catch(e){message=e.message||'Drive sync paused. Try again.'}
+    finally{busy=false;refresh()}
+  }
+  function start(){
+    if(typeof document.addEventListener!=='function')return;
+    const check=()=>{if(config())sync()};
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+    window.addEventListener('online',()=>{lastAttempt=0;check()});
+    window.addEventListener('pageshow',check);
+    setInterval(check,300000);
+    check();
+  }
+  const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18a5 5 0 0 1-1-9.9A7 7 0 0 1 18.4 8a5 5 0 0 1 0 10M12 12v9m-3-3 3 3 3-3"/></svg>';
+  function link(){
+    const log=journal(),n=log.rows.filter(r=>r.status==='review').length;
+    const state=message||(config()?(n?n+' to review':log.notes.length?'Check Drive':log.at?'Synced '+fmtDT(log.at):'Waiting for Drive'):'Set up automatic import');
+    return '<a href="#/drive" class="dr-link">'+icon+'<span><b>Google Drive screenshots</b><small data-drive-status>'+esc(state)+'</small></span>'+I.chev+'</a>';
+  }
+  function activity(log){
+    const el=$('#drActivity');if(!el)return;
+    const actions={review:'Review needed',added:'Added',filled:'Updated',unchanged:'Already saved'};
+    const time=log.checked?new Date(log.checked).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Waiting for first scan';
+    el.innerHTML='<div class="card"><div class="dr-split"><b>Last Google scan</b><span>'+esc(time)+'</span></div>'+
+      (log.pending?'<p>'+log.pending+' folder(s) waiting for the next scan.</p>':'')+
+      (log.notes.length?'<div class="note mt">'+log.notes.map(esc).join('<br>')+'</div>':'')+
+      '<p>Google checks every 10 minutes, even with the app closed. This phone gets the results on opening and every 5 minutes while active.</p></div>'+
+      '<div class="dr-split"><h3>Recent readings</h3><a href="#/history">History</a></div>'+
+      (log.rows.map((x,i)=>{
+        const needs=x.status==='review',site=x.sid?siteName(x.sid):x.site;
+        const reviewable=needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
+        return '<div class="card dr-entry"><div class="dr-split"><b>'+esc(site)+'</b><small class="'+(needs?'dr-attn':'')+'">'+actions[x.status]+'</small></div>'+
+          '<div class="hint">'+esc(fmtD(x.day))+(x.time?' · '+esc(x.time):' · Folder date only')+'</div>'+
+          (x.fields.length?'<p>'+x.fields.map(f=>esc(getLabel(f))+' <b>'+esc(fmtN(f.value))+'</b>').join(' &nbsp;·&nbsp; ')+'</p>':'')+
+          (needs?'<div class="note">'+x.reasons.map(esc).join('<br>')+'</div>':'')+
+          (reviewable?'<button class="btn b-gr" data-dr-open="'+i+'">Review in Energy Reading</button>':'')+'</div>';
+      }).join('')||'<p>Upload screenshots inside a site and date folder to see readings here.</p>');
+    $$('[data-dr-open]').forEach(b=>b.onclick=()=>{
+      review=log.rows[+b.dataset.drOpen];location.hash='#/energy/'+review.sid+'/drive';
+    });
+  }
+  function draftFor(sid){
+    if(!review||review.sid!==sid)return null;
+    const x=review;review=null;
+    return x;
+  }
+  function fillDraft(F,x,SOPS){
+    if(!x)return '';
+    const old=sameDayRec(x.sid,'energy',x.day);
+    F.dt=old?.dt||x.day+'T'+(x.time||'00:00');
+    if(old){
+      for(const k of Object.keys(labels))F[k]=old.data[k]??'';
+      for(const o of SOPS)for(const ch of CHS)for(const k of ['kw','amp'])F.ops[o][ch][k]=old.data.ops?.[o]?.[ch]?.[k]??'';
+      F.src={...old.src};
+    }
+    for(const f of x.fields){
+      if(f.op&&!SOPS.includes(f.op))continue;
+      const slot=f.op?F.ops[f.op][f.ch]:F;
+      if(isNum(slot[f.key]))continue;
+      slot[f.key]=f.value;F.src[fkey(f)]='OCR';
+    }
+    return '<div class="note"><b>Check this Drive import before saving</b><br>'+x.reasons.map(esc).join('<br>')+
+      (old?'<br>Existing readings are shown where values differ. Edit only the readings you want to change.':'')+'</div>';
+  }
+  function reviewed(x,rec){
+    if(!x||x.day!==dayOf(rec.dt))return;
+    const log=journal();log.seen[x.id]=x.version;
+    log.rows=log.rows.filter(r=>r.version!==x.version);
+    localStorage.setItem(stateKey,JSON.stringify(log));
+  }
+  function page(){
+    const connected=!!config(),example=activeSites()[0]?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
+    const sample='<div class="card dr-path"><h3>Where to upload</h3>'+
+      '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
+      '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Keep PNG or JPG screenshots in screen order.</p>'+
+      '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
+    const form=connected?
+      '<div class="card"><div class="dr-split"><h3>Automatic import</h3><small>Paired</small></div>'+
+      '<p role="status" data-drive-status></p><button class="btn b-g" id="drSync">'+icon+'Sync now</button></div><div id="drActivity"></div>'+sample+
+      '<details class="card"><summary>Connection settings</summary><p>Disconnect removes this phone’s access. Your saved readings stay here. To stop scanning and revoke access, run <b>stopFieldRecord</b> in your Google script.</p>'+
+      '<button class="btn b-r" id="drDisconnect">Disconnect phone</button></details>':
+      '<div class="card dr-intro"><h3>Import energy readings automatically</h3><p>Google reads the screenshots every 10 minutes, even when your phone is off. Field Record syncs the results when you open it. Conflicting values wait for review.</p></div>'+
+      '<div class="card"><h3>Connect this phone</h3><label for="drCode">One-time code from your Google script</label>'+
+      '<input id="drCode" class="inp sm" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Paste the FR1 code here">'+
+      '<button class="btn b-g" id="drPair">Connect and sync</button><div id="drError" class="err" role="alert"></div></div>'+
+      '<div class="card"><h3>First-time setup</h3><p>Use your own Google account. A computer is easiest for these steps.</p>'+
+      '<ol><li>Copy the script and open a new private Apps Script project. Replace the starter code, then save.</li></ol>'+
+      '<button class="btn b-gr" id="drCopy">Copy setup script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
+      '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
+      '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" href="https://script.google.com/home/projects/create">Open Google Apps Script ↗</a>'+
+      '<ol start="2"><li>Beside <b>Services</b>, choose <b>+</b>, then <b>Drive API</b> (v3) and <b>Add</b>.</li>'+
+      '<li>Choose <b>Deploy → New deployment → Web app</b>. Set <b>Execute as</b> to <b>Me</b> and <b>Who has access</b> to <b>Anyone</b>. Select <b>Deploy</b> and review Google’s permissions.</li>'+
+      '<li>In the editor, select <b>startFieldRecord</b> and press <b>Run</b>. It creates the private folder if missing, starts the schedule and prints a code in the Execution log.</li>'+
+      '<li>Paste the entire <b>FR1.</b> code above within 15 minutes. Keep it private. Run the same function for a fresh code. Pairing replaces the previous phone connection.</li></ol></div>'+sample+
+      '<div class="card"><h3>Privacy and control</h3><p>Keep the project, folder and readings file private. Only the web endpoint accepts public requests. It requires the pairing code or the paired phone’s key. The key stays separate from backups.</p>'+
+      '<p>The script needs Drive and Docs access and permission to run on a schedule. It reads the dedicated folder, moves its temporary OCR documents to Trash, and saves <b>Field Record - Energy.json</b> in My Drive. Your original images stay in place.</p>'+
+      '<p>Run <b>stopFieldRecord</b> in the script editor to stop Google scans and revoke access.</p></div>';
+    render(header('Google Drive screenshots','#/energy')+'<div class="wrap dr-view">'+form+'</div>','settings');
+    if(connected){
+      $('#drSync').onclick=()=>sync(true);
+      $('#drDisconnect').onclick=async()=>{
+        if(busy||!confirm('Disconnect this phone? Records stay saved. The Google scan will continue until you run stopFieldRecord.'))return;
+        busy=true;refresh();
+        try{await post(config(),'unpair')}
+        catch(e){if(!confirm('Google could not confirm disconnection. Forget access locally and run stopFieldRecord in Google to revoke it?'))return}
+        finally{busy=false;refresh()}
+        localStorage.removeItem(deviceKey);localStorage.removeItem(stateKey);
+        message='';review=null;page();
+      };
+      refresh();return;
+    }
+    const source=$('#driveScript').textContent.trim();
+    $('#drSource').value=source;
+    $('#drCopy').onclick=async()=>{
+      try{
+        await navigator.clipboard.writeText(source);
+        $('#drCopyStatus').textContent='Copied. Paste into Code.gs in your own project.';
+      }catch(e){
+        const box=$('#drSource');box.parentElement.open=true;box.select();
+        $('#drCopyStatus').textContent='Select and copy the script below.';
+      }
+    };
+    $('#drPair').onclick=async()=>{
+      const input=$('#drCode'),err=$('#drError'),btn=$('#drPair');
+      const code=input.value.replace(/\s/g,'').match(/^FR1\.([A-Za-z0-9_-]{20,220})\.([a-f0-9]{64})$/);
+      if(!code){err.textContent='Paste only the full FR1 code from the Execution log.';return}
+      if(busy)return;
+      busy=true;btn.disabled=true;btn.textContent='Connecting…';err.textContent='';
+      try{
+        const device=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');
+        const conn={deployment:code[1],device};
+        const result=await post(conn,'pair',code[2]);
+        if(!result.paired)throw Error('Could not verify the pairing code.');
+        localStorage.removeItem(stateKey);
+        localStorage.setItem(deviceKey,JSON.stringify(conn));
+        input.value='';message='';
+      }catch(e){err.textContent=e.message;return}
+      finally{busy=false;btn.disabled=false;btn.textContent='Connect and sync'}
+      if(btn.isConnected)page();
+      await sync(true);
+    };
+  }
+  return {start,page,link,draftFor,fillDraft,reviewed};
+})();
+
 /* ================= BOOT ================= */
 (async function(){
   try{await DB.open();RECS=await DB.all();applySiteConfig(RECS.find(r=>r.id==='config-sites'))}catch(e){$('#app').innerHTML='<div class="wrap"><h2>Storage unavailable</h2><p>Please allow website storage and reopen Field Record to save readings.</p><button class="btn b-g" onclick="location.reload()">Try again</button></div>';return}
   route();
+  driveEnergy.start();
   setTimeout(()=>autoPrice(),2500);
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
