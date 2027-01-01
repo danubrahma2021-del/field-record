@@ -249,6 +249,7 @@ textarea.msg[readonly]{background:#f6f9f7}
 .dr-matches .dr-pair{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding:5px 0}
 .dr-matches .dr-pair button{min-height:44px;font-size:14px;border:0;background:transparent;color:#93410c;font-weight:600}
 .dr-matches .hint{margin-top:8px}
+.dr-first{background:white;border-radius:12px;border:1px solid var(--gb);padding:12px;color:#174d36;font-size:14px;line-height:1.7;margin-top:10px}.dr-online #drPairNote:not(:empty){color:#764508;font-weight:600;font-size:14px;line-height:1.6}.dr-online #drConnect{min-height:50px}
 </style>
 </head>
 <body>
@@ -657,9 +658,9 @@ function parseOps(text,ordered=false){
 // replaces the old phone. The live phone key is generated on the phone.
 const FR_PAIR_FILE='Field Record - Connect.json';
 function connectPhone(){
-  const url=ScriptApp.getService().getUrl();
+  const url=(PropertiesService.getScriptProperties().getProperty('FR_WEB_APP_URL')||ScriptApp.getService().getUrl()||'').trim();
   if(!url||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{15,256}\/exec$/.test(url))
-    throw Error('First deploy this project as a web app. Then run connectPhone again.');
+    throw Error('Deploy as a web app. If already deployed, add the Web app URL ending in /exec to Project Settings → Script properties as FR_WEB_APP_URL and retry connectPhone.');
   const p=PropertiesService.getScriptProperties();
   if(p.getProperty('active')!=='1'||!p.getProperty('book')||
      !ScriptApp.getProjectTriggers().some(t=>t.getHandlerFunction()==='scanFieldRecord'))startFieldRecord();
@@ -3130,7 +3131,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.1 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.2 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3204,7 +3205,8 @@ const driveEnergy=(()=>{
   }
   const errors={
     offline:'Waiting for internet. Sync resumes when you are online.',
-    setup:'Choose Field Record - Connect.json from your own My Drive.',
+    setup:'My Drive → Field Record - Connect.json கோப்பைத் தேர்வு செய்யுங்கள்.',
+    readings:'இது readings கோப்பு. Connect phone அழுத்தி Field Record - Connect.json தேர்வு செய்யுங்கள். No records changed.',
     expired:'This connection expired. Run connectPhone again and choose the new file.',
     busy:'The scanner is busy. Try again shortly.',
     denied:'The phone key is no longer valid. Run connectPhone again to pair.',
@@ -3264,14 +3266,17 @@ const driveEnergy=(()=>{
     }finally{clearTimeout(timer)}
   }
   async function pairPhone(file){
-    if(!file||running||manualPreview?.isConnected){phoneMessage='Finish the preview before connecting.';return}
+    if(!file)return;
+    if(running||manualPreview?.isConnected){phoneMessage='Finish the preview before connecting.';return}
     running=true;phoneMessage='Connecting to your Google script…';paintSync();
     let paired=false;
     try{
       if(!online())throw Error('offline');
+      if(/Field Record\s*-\s*Energy.*\.json$/i.test(file.name||''))throw Error('readings');
       if(!file.size||file.size>4096)throw Error('setup');
       let v;
       try{v=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}catch{throw Error('setup')}
+      if(v?.format==='field-energy-1')throw Error('readings');
       if(v?.format!=='field-phone-1'||!execURL(v.url)||!secret(v.invite)||!Number.isFinite(v.expires))throw Error('setup');
       if(v.expires<=Date.now())throw Error('expired');
       const saved=savedPhone(),prior=savedPhone(pendingKey);
@@ -3361,19 +3366,20 @@ const driveEnergy=(()=>{
       '<p id="drLive" role="status" data-site="'+esc(sid)+'">'+esc(phoneMessage||syncState(p))+'</p>'+
       '<div id="drScan" class="hint"></div>'+
       (p?'<button class="btn b-g" id="drSync" type="button">Sync now</button>':'')+
-      '<details class="dr-setup" '+(!p?'open':'')+'><summary>Google setup · ஒருமுறை மட்டும்</summary>'+
+      (p?'':'<div class="dr-first" lang="ta">கீழே <b>Connect phone</b> அழுத்தி, My Drive-ல் <b>Field Record - Connect.json</b> தேர்வு செய்யுங்கள். <b>Energy.json</b> readings மட்டும் கொண்ட கோப்பு.</div>')+
+      '<input hidden type="file" id="drPairFile"><button class="btn '+(p?'b-gr':'b-g')+'" type="button" id="drConnect">'+(p?'Replace connection':'Connect phone')+'</button>'+
+      '<p id="drPairNote" class="hint" role="status"></p>'+
+      (p?'<p>Checks when this app opens, reconnects and every 2 minutes while visible. Google normally checks the folders every 10 minutes.</p>':'<p class="hint">Choose <b>Field Record - Connect.json</b> from your own Drive. Never share this file. Pairing replaces a previous phone key.</p>')+
+      '<details class="dr-setup"><summary>Google setup · கோப்பு இல்லையென்றால் மட்டும்</summary>'+
       '<ol lang="ta"><li>கீழே உள்ள <b>Copy script</b> பட்டனை அழுத்துங்கள். Google Apps Script-ல் உங்கள் <b>Field Record</b> project-ஐத் திறக்கவும்.'+
       '<button class="btn b-gr" type="button" id="drCopy">Copy script</button><div id="drCopyStatus" role="status" class="hint"></div>'+
       '<a class="btn b-gr" target="_blank" rel="noopener noreferrer" id="drEditor" href="https://script.google.com/home">Open Google Apps Script ↗</a></li>'+
       '<li><b>Code.gs</b> பழைய code-ஐ backup எடுத்துக்கொண்டு, அதற்குப் பதிலாக புதிய code-ஐ paste செய்து <b>Save</b> செய்யவும். Services-ல் Drive API (v3) ஏற்கெனவே இருந்தால் மீண்டும் சேர்க்க வேண்டாம்.</li>'+
       '<li><b>Deploy → New deployment → ⚙ → Web app</b> தேர்வு செய்யுங்கள். <b>Execute as</b> என்பதில் <b>Me</b>, <b>Who has access</b> என்பதில் <b>Anyone</b> வைத்து <b>Deploy</b> அழுத்தவும். Folder-ஐ share செய்ய வேண்டாம்.</li>'+
-      '<li>Google editor-ல் <b>connectPhone</b> தேர்வு செய்து <b>Run</b> அழுத்தவும். Google அனுமதி கேட்டால் சரிபார்க்கவும். My Drive-ல் <b>Field Record - Connect.json</b> வரும்.</li>'+
+      '<li>Deploy செய்தபின் Google editor-ல் <b>connectPhone</b> தேர்வு செய்து <b>Run</b> அழுத்தவும். Google அனுமதி கேட்டால் சரிபார்க்கவும். My Drive-ல் <b>Field Record - Connect.json</b> வரும்.</li>'+
       '<li>வழக்கமாகப் பயன்படுத்தும் போன் app-ல் <b>Connect phone</b> அழுத்தி அந்த file-ஐ ஒருமுறை தேர்வு செய்யவும். 24 மணி நேரத்துக்குள் பயன்படுத்தவும். யாருக்கும் பகிர வேண்டாம்.</li></ol>'+
       '<details><summary>View setup script</summary><textarea readonly id="drSource" aria-label="Google Apps Script source"></textarea></details>'+
-      '<details><summary>English setup instructions</summary><p>Back up Code.gs. Paste this script into your existing private project. Save and ensure Drive API v3 is enabled under Services. Deploy a new web app as Me with Anyone access. Return to the editor and run connectPhone. Review Google’s permissions. On your usual phone, choose Field Record - Connect.json from My Drive within 24 hours. Pairing replaces any previous phone key.</p></details></details>'+
-      '<input hidden type="file" id="drPairFile"><button class="btn '+(p?'b-gr':'b-g')+'" type="button" id="drConnect">'+(p?'Replace connection':'Connect phone')+'</button>'+
-      '<p id="drPairNote" class="hint" role="status"></p>'+
-      (p?'<p>Checks when this app opens, reconnects and every 2 minutes while visible. Google normally checks the folders every 10 minutes.</p>':'<p class="hint">Choose <b>Field Record - Connect.json</b> from your own Drive. Never share this file. Pairing replaces a previous phone key.</p>')+
+      '<details><summary>English setup instructions</summary><p>Back up Code.gs. Paste this script into your existing private project. Save and ensure Drive API v3 is enabled under Services. Deploy a new web app as Me with Anyone access. Return to the editor and run connectPhone. If Google cannot detect the deployment, use your own Web app URL ending in /exec as the FR_WEB_APP_URL script property under Project Settings. Review Google’s permissions. On your usual phone, choose Field Record - Connect.json from My Drive within 24 hours. Pairing replaces any previous phone key.</p></details></details>'+
       '<details><summary>Privacy and access</summary><p>Anyone can contact the web address. The script requires a private key to return readings. It does not return screenshots or your archive. Only use a connection file from your own Google project. This app reads from Drive and keeps your existing records on this phone. Manual edits remain on this phone.</p>'+
       '<p>Google uses temporary Docs for OCR and moves those Docs to Trash. Run disconnectPhone to revoke the key from Google, connectPhone to issue a new file or stopFieldRecord to pause scanning. Keep the Drive folders and script project private.</p>'+
       (p?'<button class="btn b-gr" id="drForget" type="button">Disconnect this phone</button>':'')+'</details></section>';
@@ -3382,6 +3388,7 @@ const driveEnergy=(()=>{
     const file=$('#drPairFile');
     $('#drConnect').onclick=()=>{file.value='';file.click()};
     file.onchange=async()=>{
+      if(!file.files?.length)return;
       const node=$('#drPairNote');node.textContent='Connecting…';
       await pairPhone(file.files?.[0]);
       if(node.isConnected)node.textContent=phoneMessage;
@@ -3589,19 +3596,27 @@ const driveEnergy=(()=>{
     for(const x of items){
       if(!x.sid)continue;
       if(counts.get(x.id)>1){x.reasons.push('Two Drive folders match this site and day.');continue}
-      if(x.reasons.length)continue;
+      // Only channel-specific OCR warnings may leave the four main meters usable.
+      // An uncertain site, date, time, image or meter blocks the entire record.
+      const meterOnly=x.reasons.length>0&&Object.keys(labels).every(k=>x.fields.some(f=>!f.op&&f.key===k))&&
+        x.reasons.every(t=>t==='Check the operator, channel and DC load.'||
+          /^Check [a-z0-9]+ CH[1-4] for a missing (?:kWh reading|DC load)\.$/i.test(t)||
+          /^Different values for [a-z0-9]+ CH[1-4] (?:amp|kw)\.$/i.test(t));
+      if(x.reasons.length&&!meterOnly)continue;
+      const warningCount=x.reasons.length;
       const rows=all.filter(r=>r.site===x.sid&&['diesel','energy'].includes(r.type));
       const hist=rows.filter(r=>!r.deleted).sort((a,b)=>a.dt.localeCompare(b.dt));
       const same=rows.filter(r=>r.type==='energy'&&dayOf(r.dt)===x.day);
       const saved=same.filter(r=>!r.deleted);
       if(saved.length>1||(!saved.length&&same.length)){x.reasons.push('Check the duplicate or deleted record in History.');continue}
       const original=saved[0];
-      if(original&&log.seen[x.id]===x.version){x.status='unchanged';continue}
+      if(original&&log.seen[x.id]===x.version){x.status='unchanged';x.reasons=[];continue}
       const rec=original?JSON.parse(JSON.stringify(original)):makeRecord(siteById(x.sid),x.day,x.time,hist);
       rec.src=rec.src||{};
       let added=0;
       x.held=[];
       for(const f of x.fields){
+        if(meterOnly&&f.op){x.held.push(fkey(f));continue}
         const old=get(rec,f),lbl=getLabel(f);
         if(isNum(old)){
           if(+old!==f.value)x.reasons.push(lbl+' is '+old+' on this phone and '+f.value+' in the import.');
@@ -3620,9 +3635,10 @@ const driveEnergy=(()=>{
         }
         set(rec,f);added++;
       }
-      // Only an operator drop can be left out of a partially saved reading.
-      // Other warnings, duplicates, date errors and same-day conflicts still hold the whole row.
-      const partial=x.held.length>0&&x.held.length===x.reasons.length&&added>0;
+      // Never fill a row that also has a conflicting, decreasing or out-of-order main meter.
+      const partial=added>0&&(meterOnly?x.reasons.length===warningCount:
+        x.held.length>0&&x.held.length===x.reasons.length);
+      if(meterOnly)x.channelReview=true;
       if(x.reasons.length&&!partial)continue;
       if(added||(original?.drive?.folderDateOnly&&x.time)){
         rec.updatedAt=Date.now();
@@ -3720,7 +3736,7 @@ const driveEnergy=(()=>{
     const time=log.checked?new Date(log.checked).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'';
     el.innerHTML='<div class="card"><div class="dr-split"><b>'+(preview?'Reading preview':'Last import')+'</b><span>'+esc(preview?time:fmtDT(log.at))+'</span></div>'+
       (ready||!saveCount||same?'<p>'+ready+(preview?' ready':' saved')+' · '+held+' to review · '+same+' unchanged</p>':'')+
-      (saveCount?'<p><b>'+saveCount+' '+(saveCount===1?'value':'values')+(preview?' ready':' saved')+'</b> · '+totalHeld+' channel '+(totalHeld===1?'total':'totals')+' left for review.</p>':'')+
+      (saveCount?'<p><b>'+saveCount+' '+(saveCount===1?'value':'values')+(preview?' ready':' saved')+'</b> · '+(totalHeld?totalHeld+' channel '+(totalHeld===1?'value':'values'):'Operator readings')+' left for review.</p>':'')+
       (log.pending?'<p>'+log.pending+' folder(s) waiting for the next scan.</p>':'')+
       (log.notes.length?'<div class="note mt">'+log.notes.map(esc).join('<br>')+'</div>':'')+
       (preview?'<button type="button" class="btn b-g" id="drApply">'+applyLabel+'</button><button type="button" id="drCancel" class="btn b-gr">Cancel</button>':'')+'</div>'+
@@ -3730,7 +3746,7 @@ const driveEnergy=(()=>{
         const reviewable=needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
         return '<div class="card dr-entry"><div class="dr-split"><b>'+esc(site)+'</b><small class="'+(needs?'dr-attn':'')+'">'+actions[x.status]+'</small></div>'+
           '<div class="hint">'+esc(fmtD(x.day))+(x.time?' · '+esc(x.time):' · Folder date only')+'</div>'+
-          (x.incomplete?'<div class="note">Some channel values are missing. Check the screenshots before saving. You can paste the full reading above.</div>':'')+
+          (x.channelReview?'<div class="note">Check operator readings against the screenshots. Only verified meter fields can sync automatically.</div>':x.incomplete?'<div class="note">Some channel values are missing. Check the screenshots before saving. You can paste the full reading above.</div>':'')+
           (x.fields.length?'<div class="dr-values">'+x.fields.map(f=>{
             const held=x.held?.includes(fkey(f));
             return '<span class="'+(held?'held':'')+'">'+esc(getLabel(f))+'</span><b class="'+(held?'held':'')+'">'+fmtN(f.value)+(held?' · review':'')+'</b>';
@@ -3758,16 +3774,18 @@ const driveEnergy=(()=>{
       F.src={...old.src};
     }
     for(const f of x.fields){
-      if(f.op&&!SOPS.includes(f.op))continue;
+      if(f.op&&(!SOPS.includes(f.op)||x.channelReview))continue;
       const slot=f.op?F.ops[f.op][f.ch]:F;
       if(isNum(slot[f.key]))continue;
       slot[f.key]=f.value;F.src[fkey(f)]=f.pasted?'MANUAL':'OCR';
     }
     return '<div class="note"><b>Check this Drive import before saving</b><br>'+x.reasons.map(esc).join('<br>')+
+      (x.channelReview?'<br>Type the operator values after checking the images. Unverified values have been left out.<br>'+x.fields.filter(f=>f.op).map(f=>esc(getLabel(f))+' · '+fmtN(f.value)).join('<br>'):'')+
       (old?'<br>Existing readings are shown where values differ. Edit only the readings you want to change.':'')+'</div>';
   }
   function reviewed(x,rec){
     if(!x||x.day!==dayOf(rec.dt))return;
+    if(x.channelReview&&!x.held?.length&&!Object.values(rec.data.ops||{}).some(o=>Object.values(o).some(c=>isNum(c.kw)||isNum(c.amp))))return;
     if(x.held?.some(k=>{const f=x.fields.find(v=>fkey(v)===k);return f&&!isNum(get(rec,f))}))return;
     const log=journal();log.seen[x.id]=x.version;
     log.rows=log.rows.filter(r=>r.id!==x.id||r.version!==x.version);
@@ -3853,7 +3871,7 @@ const driveEnergy=(()=>{
           finally{manualPreview=null;busy(false)}
         };
         ($('#drMatch')?$('#drFolders'):$('#drActivity')).scrollIntoView?.({block:'start'});
-      }catch(e){msg.textContent=fromText?e.message:'Choose Field Record - Energy.json from your Drive. To use images, open Energy Reading for the site.';activity(current())}
+      }catch(e){msg.textContent=fromText?e.message:e.message==='pairOnly'?'இது Connect கோப்பு. மேலே Connect phone அழுத்தி இதே கோப்பைத் தேர்வு செய்யுங்கள்.':'Choose Field Record - Energy.json from your Drive. To use images, open Energy Reading for the site.';activity(current())}
       finally{busy(false)}
     };
     picker.onchange=()=>previewFile(picker.files?.[0]);
@@ -3876,6 +3894,7 @@ const driveEnergy=(()=>{
   async function readPrivateFile(file){
     if(!file.size||file.size>12*1024*1024)throw Error();
     const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));
+    if(data?.format==='field-phone-1')throw Error('pairOnly');
     return parseBook(data);
   }
   function parseBook(data){
