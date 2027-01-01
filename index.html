@@ -365,6 +365,14 @@ function frFolders_(root,warn){
     days.set(f.id,group);
     paths.set(key,(paths.get(key)||0)+1);
   }
+  for(const f of frChildren_([...days.keys()],true)){
+    const parent=days.get(f.parents[0]);
+    if(!parent||!/^diesel(?: filling)?$/i.test(f.name.trim()))continue;
+    if(!safe(f)){warn('Keep the Diesel folder private.');continue}
+    const key=parent.key+'|diesel';
+    paths.set(key,(paths.get(key)||0)+1);
+    days.set(f.id,{...parent,id:f.id,key,diesel:true,files:[]});
+  }
   for(const f of frChildren_([...days.keys()],false)){
     const g=days.get(f.parents[0]); if(!g)continue;
     if(!safe(f)||!['image/jpeg','image/png'].includes(f.mimeType)||!Number(f.size)||+f.size>10*1024*1024){
@@ -375,12 +383,12 @@ function frFolders_(root,warn){
   }
   const groups=[];
   for(const g of days.values()){
-    if(paths.get(g.key)>1){warn(g.site+' · '+g.day+' has duplicate folders. Combine their screenshots.');continue}
+    if(paths.get(g.key)>1||(g.diesel&&paths.get(g.site.toLowerCase()+'|'+g.day)>1)){warn(g.site+' · '+g.day+' has duplicate folders. Combine their screenshots.');continue}
     if(!g.files.length||g.invalid)continue;
     g.files.sort((a,b)=>a.name.localeCompare(b.name,'en',{numeric:true})||a.createdTime.localeCompare(b.createdTime)||a.id.localeCompare(b.id));
     const seen=new Set();
     g.files=g.files.filter(f=>{const k=f.md5Checksum||f.id;if(seen.has(k))return false;seen.add(k);return true});
-    g.version=frHash_(JSON.stringify(["operator-v2",g.site,g.day,g.files.map(f=>f.md5Checksum||f.id+f.modifiedTime)]));
+    g.version=frHash_(JSON.stringify([g.diesel?"diesel-v1":"operator-v2",g.site,g.day,g.files.map(f=>f.md5Checksum||f.id+f.modifiedTime)]));
     groups.push(g);
   }
   return groups.sort((a,b)=>a.day.localeCompare(b.day)||a.site.localeCompare(b.site));
@@ -407,6 +415,29 @@ function frRead_(f,parent){
 
 
 // Parse each date folder as one form. Keep repeated values only when they agree.
+function fillingFields(pages){
+  const values={},conflicts=new Set();
+  const labels={
+    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
+    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+balance)?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
+    kwh:/\b(?:as\s*per\s*eb\s*meter\s*\)|eb\s*(?:meter\s*)?kwh(?:\s*reading)?)/ig,
+    dg:/\b(?:as\s*per\s*hmr\s*\)|d[g6]\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig,
+    piu:/\b(?:hours\s*reading\s*\(\s*as\s*per\s*p[i1l]u[^)]{0,28}\)|p[i1l]u\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig
+  };
+  for(const page of pages){
+    const t=page.replace(/\s+/g,' ');
+    for(const [key,re] of Object.entries(labels))for(const m of t.matchAll(re)){
+      const rest=t.slice(m.index+m[0].length);
+      const val=rest.match(/^[\s*:✓✔]*(?:\(?\s*(?:in\s+)?(?:litres?|liters?|ltrs?|l|hrs?|hours?)\b\s*\)?[\s*:✓✔]*)?(\d{1,9}(?:\.\d{1,4})?)(?![\d.,:/-])/i);
+      if(!val)continue;
+      const v=+val[1];
+      if(values[key]!=null&&values[key]!==v)conflicts.add(key);
+      values[key]=v;
+    }
+  }
+  for(const key of conflicts)delete values[key];
+  return {values,conflicts:[...conflicts]};
+}
 function frParse_(g,pages){
   pages=pages.map(channelFormLabels);
   const warnings=new Set(),meters={},fields=new Map(),stamps=new Set(),sites=new Set();
@@ -445,6 +476,15 @@ function frParse_(g,pages){
   }
   if(sites.size>1)note('Multiple site names on the screenshots.');
   if(stamps.size>1)note('Multiple reading times.');
+  if(g.diesel){
+    const {values,conflicts}=fillingFields(pages);
+    for(const key of conflicts)note('Different values for '+key+'.');
+    if(!(values.filled>0))note('Check the filled litres.');
+    note('Diesel filling · requires version 2.3');
+    return {site:g.site,day:g.day,time:[...stamps][0]||'',siteLabel:[...sites][0]||'',
+      meters:{...values,diesel:true},channels:[],warnings:[...warnings],count:g.files.length,
+      version:g.version,present:true,scannedAt:new Date().toISOString()};
+  }
   const cleaned=[...new Set(pages.map(p=>p.replace(/\r/g,'').replace(/\u000c/g,'\n')))];
   const items=parseOps(cleaned.join('\f'),true);
   for(const {op,ch,f,v,partial} of items){
@@ -482,7 +522,7 @@ function scanFieldRecord(){
     frPrivate_(root,FR_FOLDER,FR_ROOT);
     const {file,data}=frBook_(props);
     const groups=frFolders_(root,warn);
-    const before=JSON.stringify(data),byKey=new Map(data.readings.map(r=>[r.site.toLowerCase()+'|'+r.day,r]));
+    const before=JSON.stringify(data),byKey=new Map(data.readings.map(r=>[r.site.toLowerCase()+'|'+r.day+(r.meters?.diesel?'|diesel':''),r]));
     for(const r of data.readings)r.present=false;
     const todo=[];
     for(const g of groups){
@@ -897,7 +937,7 @@ function fval(r,f){
 /* history of a field across diesel+energy records of a site */
 function fieldHist(sid,f,{actualOnly=false}={}){
   const out=[];
-  recsOf(sid).forEach(r=>{if(r.type!=='diesel'&&r.type!=='energy')return;const v=fval(r,f);if(v===undefined)return;const src=f==='fuel'?'CALC':(r.src||{})[f]||'MANUAL';if(actualOnly&&src==='EST')return;out.push({dt:r.dt,day:dayOf(r.dt),v,src,type:r.type})});
+  recsOf(sid).forEach(r=>{if(r.type!=='diesel'&&r.type!=='energy')return;const v=fval(r,f);if(v===undefined)return;const src=f==='fuel'?'CALC':(r.src||{})[f]||'MANUAL';if(actualOnly&&['EST','COPIED'].includes(src))return;out.push({dt:r.dt,day:dayOf(r.dt),v,src,type:r.type})});
   return out;
 }
 function lastBefore(hist,day,inclusive){for(let i=hist.length-1;i>=0;i--){if(inclusive?hist[i].day<=day:hist[i].day<day)return hist[i]}return null}
@@ -999,7 +1039,7 @@ function route(){
   const p=(location.hash||'#/').slice(2).split('/');
   const [a,b]=p;
   if(!a)return Home();
-  if(a==='diesel')return b?DieselPage(b):SiteList('diesel');
+  if(a==='diesel')return b?DieselPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null):SiteList('diesel');
   if(a==='energy')return b?EnergyPage(b,p[2]==='drive'?driveEnergy.draftFor(b):null,p[2]==='saved'?p[3]:''):SiteList('energy');
   if(a==='drive'){
     if(b==='setup'&&p.length===3&&/^[A-Za-z0-9_-]{24,128}$/.test(p[2]))return driveEnergy.page('',p[2]);
@@ -1009,6 +1049,7 @@ function route(){
   }
   if(a==='request')return b?RequestPage(b):SiteList('request');
   if(a==='msg')return MsgPage();
+  if(a==='dieselreport')return FillingPage();
   if(a==='stock')return b?StockSite(b):StockHome();
   if(a==='stockreport')return StockReport();
   if(a==='stocktx')return StockAllTx();
@@ -1022,6 +1063,106 @@ function route(){
 window.addEventListener('hashchange',route);
 
 /* ================= HOME ================= */
+// Standalone monthly workbook. Only positive, saved diesel fills contribute.
+function fillingReport(month,sites,records){
+  if(!/^20\d\d-(0[1-9]|1[012])$/.test(month))throw Error('Choose a month.');
+  const rows=records.filter(r=>r.type==='diesel'&&!r.deleted&&r.dt.startsWith(month+'-')&&Number.isFinite(+r.data.filled)&&+r.data.filled>0).sort((a,b)=>a.dt.localeCompare(b.dt));
+  const list=new Map(),days=new Map(),details=[];
+  const add=(id,name)=>{
+    const m=String(name||id).trim().match(/^(.*?)(?:\s*\((\d{4,12})\))?$/);
+    list.set(id,{name:m[1].trim(),gid:m[2]||'',litres:0});
+  };
+  for(const s of sites)if(!s.hidden) add(s.id,s.name);
+  let total=0;
+  for(const r of rows){
+    if(!list.has(r.site))add(r.site,sites.find(s=>s.id===r.site)?.name||r.siteName);
+    const s=list.get(r.site),day=r.dt.slice(0,10).split('-').reverse().join('/'),q=+r.data.filled;
+    details.push([details.length+1,day,s.name,s.gid,q]);
+    days.set(day,(days.get(day)||0)+q);s.litres+=q;total+=q;
+  }
+  return {month,details,sites:[...list.values()],days,total};
+}
+function FillingPage(){
+  render(header('Diesel Filling Report','#/')+`<div class="wrap"><div class="card">
+    <label class="lbl" for="fillMonth">Report month</label>
+    <input class="inp" id="fillMonth" type="month" value="${nowLocal().slice(0,7)}">
+    <div id="fillStats" class="calc" role="status"></div>
+    <button class="btn b-g" style="width:100%" id="fillExcel">Download Excel</button>
+    <p class="hint">Includes saved fills, site totals and daily totals. Diesel Stock Management stays separate.</p></div></div>`,'home');
+  const refresh=()=>{
+    const button=$('#fillExcel'),stats=$('#fillStats');button.disabled=true;
+    try{
+      const report=fillingReport($('#fillMonth').value,S.sites,live());
+      stats.textContent=report.details.length?report.details.length+' fills · '+report.days.size+' days · '+fmtN(report.total,3)+' L':'No diesel fills saved for this month.';
+      button.disabled=!report.details.length;return report;
+    }catch(e){stats.textContent=e.message}
+  };
+  $('#fillMonth').onchange=refresh;refresh();
+  $('#fillExcel').onclick=()=>{
+    const report=refresh();if(!report?.details.length)return;
+    const a=document.createElement('a'),url=URL.createObjectURL(fillingBook(report));
+    a.href=url;a.download='Diesel_Filling_'+report.month+'.xlsx';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+  };
+}
+// Store UTF-8 worksheet parts without compression so export needs no network.
+function fillingZip(files){
+  const parts=[],directory=[],encoder=new TextEncoder();
+  let offset=0;
+  const pack=(...fields)=>new Uint8Array(fields.flatMap(([v,n])=>Array.from({length:n},(_,i)=>v>>>(i*8)&255)));
+  for(const [path,xml] of Object.entries(files)){
+    const name=encoder.encode(path),body=encoder.encode(xml);
+    let crc=-1;
+    for(const b of body){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+    const h=pack([20,2],[0,2],[0,2],[0,2],[33,2],[~crc,4],[body.length,4],[body.length,4],[name.length,2],[0,2]);
+    parts.push(pack([0x04034b50,4]),h,name,body);
+    directory.push(pack([0x02014b50,4],[20,2]),h,pack([0,4],[0,2],[0,4],[offset,4]),name);
+    offset+=30+name.length+body.length;
+  }
+  const n=Object.keys(files).length;
+  return new Blob([...parts,...directory,pack([0x06054b50,4],[0,4],[n,2],[n,2],[directory.reduce((a,b)=>a+b.length,0),4],[offset,4],[0,2])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function fillingBook({month,details,sites,days,total}){
+  const [y,m]=month.split('-'),date=new Date(+y,+m,0),title=date.toLocaleString('en-GB',{month:'long',year:'numeric'}).toUpperCase();
+  const range='01/'+m+'/'+y+' – '+date.getDate()+'/'+m+'/'+y+' | Diesel Filling Records';
+  const xml=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const ns='http://schemas.openxmlformats.org/',main=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
+  const files={'xl/styles.xml':"<?xml version=\"1.0\" encoding=\"utf-8\"?><x:styleSheet xmlns:x=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><x:numFmts count=\"1\"><x:numFmt numFmtId=\"200\" formatCode=\"0.##\" /></x:numFmts><x:fonts count=\"3\"><x:font><x:sz val=\"11\" /><x:name val=\"Carlito\" /></x:font><x:font><x:b /><x:sz val=\"16\" /><x:color rgb=\"FFFFFFFF\" /><x:name val=\"Carlito\" /></x:font><x:font><x:b /><x:sz val=\"11\" /><x:color rgb=\"FFFFFFFF\" /><x:name val=\"Carlito\" /></x:font></x:fonts><x:fills count=\"6\"><x:fill><x:patternFill patternType=\"none\" /></x:fill><x:fill><x:patternFill patternType=\"gray125\" /></x:fill><x:fill><x:patternFill patternType=\"solid\"><x:fgColor rgb=\"FF14532D\" /></x:patternFill></x:fill><x:fill><x:patternFill patternType=\"solid\"><x:fgColor rgb=\"FF087F8C\" /></x:patternFill></x:fill><x:fill><x:patternFill patternType=\"solid\"><x:fgColor rgb=\"FFE6F4EA\" /></x:patternFill></x:fill><x:fill><x:patternFill patternType=\"solid\"><x:fgColor rgb=\"FFF1F7FA\" /></x:patternFill></x:fill></x:fills><x:borders count=\"2\"><x:border /><x:border /></x:borders><x:cellStyleXfs count=\"1\"><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" /></x:cellStyleXfs><x:cellXfs count=\"22\"><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"2\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"0\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"2\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"0\" fontId=\"2\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"0\" fillId=\"4\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"0\" fillId=\"5\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"2\" fillId=\"2\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"0\" fillId=\"4\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"0\" fillId=\"5\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /><x:xf numFmtId=\"200\" fontId=\"2\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" /></x:cellXfs><x:cellStyles count=\"1\"><x:cellStyle name=\"Normal\" xfId=\"0\" /></x:cellStyles></x:styleSheet>"};
+  const names=['Filling Details','Site Summary','Daily Summary'],end=details.length+4;
+  const col=i=>'ABCDE'[i],round=n=>+n.toFixed(9);
+  function sheet(i,label,widths,headers,rows){
+    const last=col(headers.length-1),bottom=rows.length+5;
+    const lines=[[i?label:title+' | '+label],[range],[],headers,...rows,['TOTAL',...Array(headers.length-2).fill(''),total]];
+    const data=lines.map((line,j)=>{
+      const n=j+1,tot=n===bottom;
+      const cells=line.map((v,k)=>{
+        const c=col(k),num=c===last&&n>4;
+        const style=n===1?3:n===2?1:n===4?7:tot?(num?18:14):(num?16:10)+(n%2?0:num?1:2);
+        const ref=' r="'+c+n+'" s="'+style+'"';
+        if(v==='')return '<c'+ref+'/>';if(typeof v!=='number')return '<c'+ref+' t="inlineStr"><is><t>'+xml(v)+'</t></is></c>';
+        let f='';
+        if(num&&tot)f='SUM('+c+'5:'+c+(n-1)+')';
+        else if(num&&i){
+          const area=a=>"'Filling Details'!$"+a+"$5:$"+a+"$"+end;
+          f=i===1?'SUMIFS('+area('E')+','+area('C')+',B'+n+','+area('D')+',C'+n+'&"")':'SUMIF('+area('B')+',B'+n+','+area('E')+')';
+        }
+        return '<c'+ref+'>'+(f?'<f>'+xml(f)+'</f>':'')+'<v>'+round(v)+'</v></c>';
+      }).join('');
+      return '<row r="'+n+'" ht="'+(n===1?32:n===4||tot?25:19)+'" customHeight="1">'+cells+'</row>';
+    }).join('');
+    files['xl/worksheets/sheet'+(i+1)+'.xml']=`<worksheet xmlns="${main}"><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((w,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+w+'" customWidth="1"/>').join('')}</cols><sheetData>${data}</sheetData><mergeCells count="2"><mergeCell ref="A1:${last}1"/><mergeCell ref="A2:${last}2"/></mergeCells></worksheet>`;
+  }
+  sheet(0,'DIESEL FILLING',[12,18,36,16,18],['S.No.','Filling date','Site name','Global ID','Filled (L)'],details);
+  sheet(1,'SITE-WISE DIESEL TOTAL',[12,36,16,18],['S.No.','Site name','Global ID','Total (L)'],sites.map((s,i)=>[i+1,s.name,s.gid,s.litres]));
+  sheet(2,'DATE-WISE DIESEL TOTAL',[12,22,18],['S.No.','Filling date','Total (L)'],[...days].map(([d,q],i)=>[i+1,d,q]));
+  const relationships=a=>'<Relationships xmlns="'+ns+'package/2006/relationships">'+a.map(([type,target],i)=>`<Relationship Id="rId${i+1}" Type="${rel}/${type}" Target="${target}"/>`).join('')+'</Relationships>';
+  files['_rels/.rels']=relationships([['officeDocument','xl/workbook.xml']]);
+  files['xl/workbook.xml']=`<workbook xmlns="${main}" xmlns:r="${rel}"><sheets>${names.map((s,i)=>`<sheet name="${s}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`;
+  files['xl/_rels/workbook.xml.rels']=relationships([...names.map((_,i)=>['worksheet','worksheets/sheet'+(i+1)+'.xml']),['styles','styles.xml']]);
+  files['[Content_Types].xml']=`<Types xmlns="${ns}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${Object.keys(files).filter(k=>k.startsWith('xl/')&&k.endsWith('.xml')).map(k=>`<Override PartName="/${k}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.${k.includes('worksheets')?'worksheet':k.includes('styles')?'styles':'sheet.main'}+xml"/>`).join('')}</Types>`;
+  return fillingZip(files);
+}
+
 function Home(){
   const today=dayOf(nowLocal());
   const tD=live().filter(r=>r.type==='diesel'&&dayOf(r.dt)===today).length;
@@ -1033,6 +1174,7 @@ function Home(){
     <button class="mcard m-g" onclick="location.hash='#/diesel'"><div class="ic">${I.fuel}</div><div><b>Diesel Filling</b><span>Record diesel filling and DG hours</span></div><span class="ar">${I.chev}</span></button>
     <button class="mcard m-b" onclick="location.hash='#/energy'"><div class="ic">${I.meter}</div><div><b>Energy Reading</b><span>EB meter and operator readings</span></div><span class="ar">${I.chev}</span></button>
     <button class="mcard m-o" onclick="location.hash='#/request'"><div class="ic">${I.wa}</div><div><b>Make Diesel Request Message</b><span>Generate and share via WhatsApp</span></div><span class="ar">${I.chev}</span></button>
+    <button class="mcard m-g" onclick="location.hash='#/dieselreport'"><div class="ic">${I.hist}</div><div><b>Diesel Filling Report</b><span>Monthly Excel · by filling, site and date</span></div><span class="ar">${I.chev}</span></button>
     <button class="mcard m-t" onclick="location.hash='#/stock'"><div class="ic">${I.barrel}</div><div><b>Diesel Stock Management</b><span>Allocation, purchases, transfers &amp; reports</span></div><span class="ar">${I.chev}</span></button>
     <button class="mcard m-p" onclick="location.hash='#/travel'"><div class="ic">${I.scooter}</div><div><b>Travel &amp; Fuel</b><span>Scooter km, petrol fill-ups &amp; mileage</span></div><span class="ar">${I.chev}</span></button>
   </div>
@@ -1052,7 +1194,7 @@ function SiteList(mode){
     let sub=last?`Last: ${fmtD(last.dt)}`:'No records yet';
     if(last&&mode!=='energy'&&isNum(last.data.closing))sub+=` · Fuel ${fmtN(last.data.closing,1)} L`;
     return `<li><a href="#/${mode}/${s.id}"><span class="num">${i+1}</span><span class="nm"><b>${esc(s.name)}</b><small>${sub}</small></span><span class="ar">${I.chev}</span></a></li>`}).join('');
-  render(header(t,'#/')+`<div class="wrap" style="padding-bottom:0">${mode==='energy'?driveEnergy.link():''}<div class="sec-t">Select Site</div></div><ul class="slist ${acc}">${items}</ul>`,'home');
+  render(header(t,'#/')+`<div class="wrap" style="padding-bottom:0">${['diesel','energy'].includes(mode)?driveEnergy.link():''}<div class="sec-t">Select Site</div></div><ul class="slist ${acc}">${items}</ul>`,'home');
 }
 
 /* ================= READING FIELD COMPONENT ================= */
@@ -1346,7 +1488,17 @@ function bindShots(apply,energy=false){
       }
       if(!st.isConnected)return;
       for(const page of batch)if(!pages.includes(page))pages.push(page);
-      st.textContent=apply(parseShot(meters.join(' ')),energy?parseOps(pages.join('\f')):[]);
+      const parsed=parseShot(meters.join(' '));
+      if(!energy){
+        const {values,conflicts}=fillingFields(meters);
+        const times=new Set();
+        for(const t of meters.join(' ').matchAll(/(\d{2})[.\/-](\d{2})[.\/-](20\d{2})(?:\s+(\d{2}:\d{2}))?/g))times.add(t[3]+'-'+t[2]+'-'+t[1]+'T'+(t[4]||'00:00'));
+        if(times.size>1||conflicts.length){st.textContent='Different readings or dates found. Choose one filling at a time.';return}
+        const dt=[...times][0];
+        if(dt&&(!Number.isFinite(Date.parse(dt+'Z'))||new Date(dt+'Z').toISOString().slice(0,16)!==dt)){st.textContent='Check the screenshot date.';return}
+        st.textContent=apply({...values,dt,fuel:parsed.fuel});return;
+      }
+      st.textContent=apply(parsed,energy?parseOps(pages.join('\f')):[]);
     }catch(e){st.textContent='Could not read the screenshots. '+(e.message||e)}
     finally{btn.disabled=false;if(w)w.terminate()}
   };
@@ -1384,7 +1536,51 @@ function showEstimate(sid,key,label,dt,cb){
 }
 
 /* ================= DIESEL FILLING PAGE ================= */
-function DieselPage(sid){
+function fillingFields(pages){
+  const values={},conflicts=new Set();
+  const labels={
+    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
+    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+balance)?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
+    kwh:/\b(?:as\s*per\s*eb\s*meter\s*\)|eb\s*(?:meter\s*)?kwh(?:\s*reading)?)/ig,
+    dg:/\b(?:as\s*per\s*hmr\s*\)|d[g6]\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig,
+    piu:/\b(?:hours\s*reading\s*\(\s*as\s*per\s*p[i1l]u[^)]{0,28}\)|p[i1l]u\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig
+  };
+  for(const page of pages){
+    const t=page.replace(/\s+/g,' ');
+    for(const [key,re] of Object.entries(labels))for(const m of t.matchAll(re)){
+      const rest=t.slice(m.index+m[0].length);
+      const val=rest.match(/^[\s*:✓✔]*(?:\(?\s*(?:in\s+)?(?:litres?|liters?|ltrs?|l|hrs?|hours?)\b\s*\)?[\s*:✓✔]*)?(\d{1,9}(?:\.\d{1,4})?)(?![\d.,:/-])/i);
+      if(!val)continue;
+      const v=+val[1];
+      if(values[key]!=null&&values[key]!==v)conflicts.add(key);
+      values[key]=v;
+    }
+  }
+  for(const key of conflicts)delete values[key];
+  return {values,conflicts:[...conflicts]};
+}
+function latestHours(rows,dt,key){
+  return rows.filter(r=>!r.deleted&&['energy','diesel'].includes(r.type)&&r.dt.slice(0,16)<=dt&&
+    isNum(r.data[key])&&+r.data[key]>=0&&!['COPIED','EST'].includes(r.src?.[key]))
+    .sort((a,b)=>a.dt.localeCompare(b.dt)||(a.updatedAt||a.createdAt||0)-(b.updatedAt||b.createdAt||0)).pop();
+}
+function shareHours(sid,F,update){
+  const el=$('#f-dt');
+  function refresh(){
+    for(const k of ['dg','piu']){
+      if(F.src[k]!=='COPIED'&&(F.src[k]||isNum(F[k])))continue;
+      const r=latestHours(recsOf(sid),F.dt,k);
+      F[k]=r?r.data[k]:'';
+      $('#f-'+k).value=F[k];setSrc(F,k,r?'COPIED':'');
+      if(r)$('#bd-'+k).textContent=(r.type==='energy'?'Energy':'Diesel')+' · '+fmtDT(r.dt);
+    }
+    update();
+  }
+  const change=el.onchange;
+  el.onchange=e=>{change(e);refresh()};
+  el.refreshHours=refresh;refresh();
+}
+function DieselPage(sid,draft=null){
   const site=siteById(sid);if(!site)return SiteList('diesel');preloadOCR();const SC=siteCfg(sid);
   const F={dt:nowLocal(),src:{},kwh:'',dg:'',piu:'',opening:'',filled:''};
   const prevInfo=()=>{
@@ -1427,6 +1623,8 @@ function DieselPage(sid){
     <div style="text-align:right;margin:-4px 0 6px"><a href="javascript:editSite('${sid}',true)" style="font-size:12.5px;color:var(--g1);font-weight:700">⚙ Site settings (${SC.rate} L/Hr${SC.tank?' · tank '+SC.tank+' L':''})</a></div>
     <div class="info" id="pinfo"></div>
     ${shotBox()}
+    <div class="hint">Choose one filling. Include Diesel Filled (L), DG HMR and PIU HMR. For Drive, put the images in Field Record / site / DD-MM-YYYY / Diesel.</div>
+    ${driveEnergy.link()}
     <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
     ${rField('kwh','EB kWh Reading','', '')}
     ${rField('dg','DG Running Hours (HMR)','','',{est:false})}
@@ -1439,13 +1637,26 @@ function DieselPage(sid){
   </div>`,'home');
   const openHint=()=>{const p=P.prev,c=p&&isNum(p.data.closing)?+p.data.closing:null;$('#h-open').innerHTML=`<div class="l"><span>Previous closing balance${p?' ('+fmtD(p.dt)+')':''}</span><b style="color:${c==null?'var(--m)':c<0?'var(--r)':c>0?'var(--g1)':'var(--m)'}">${c==null?'— first record':(c>0?'+':c<0?'−':'')+fmtN(Math.abs(c),1)+' L'}</b></div><div class="hint" style="margin:2px 0 0">Opening = previous closing (or ${SC.opening} L for the first record). 0 and minus are allowed — edit if a dip shows otherwise.</div>`};
   hints();upd();openHint();
-  bindShots(r=>{const m=fillShot(F,[['kwh','EB kWh'],['dg','DG HMR'],['piu','PIU HMR']],r);upd();return m+(r.fuel!=null?` Tank balance in screenshot: ${r.fuel} L (compare with closing balance).`:'')+' Enter diesel filled yourself.'});
+  function applyFill(r){
+    F.screenshot=true;
+    if(r.opening!=null)$('#f-opening').dataset.touched=1;
+    const m=fillShot(F,[['kwh','EB kWh'],['dg','DG HMR'],['piu','PIU HMR'],['filled','litres filled'],['opening','opening litres']],r);
+    upd();return m+(r.fuel!=null?' Tank balance is separate from litres filled.':'');
+  }
+  bindShots(applyFill);
   $('#f-dt').onchange=e=>{F.dt=e.target.value||nowLocal();hints();openHint();if(!$('#f-opening').dataset.touched){const p=P.prev;F.opening=p&&isNum(p.data.closing)?+p.data.closing:SC.opening;$('#f-opening').value=F.opening}upd()};
-  $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;if(k==='opening')el.dataset.touched=1;if(['kwh','dg','piu'].includes(k))setSrc(F,k,'MANUAL');upd()});
+  $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;if(k==='opening')el.dataset.touched=1;if(k==='filled')F.src.filled='MANUAL';if(['kwh','dg','piu'].includes(k))setSrc(F,k,'MANUAL');upd()});
   $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR({kwh:'EB kWh',dg:'DG HMR',piu:'PIU HMR'}[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');upd()})});
   $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,'EB kWh',F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');upd()})});
+  shareHours(sid,F,upd);
+  if(draft?.diesel){
+    const fields=Object.fromEntries(draft.fields.map(f=>[f.key,f.value]));
+    $('#shotst').textContent=draft.reasons.join(' ')+' '+applyFill({...fields,dt:draft.day+'T'+(draft.time||'00:00')});
+  }
   $('#clr').onclick=()=>{if(confirm('Clear all entered values?'))DieselPage(sid)};
   $('#save').onclick=async()=>{
+    if(+F.opening<0||+F.filled<0)return toast('Check opening and filled litres.');
+    if(F.screenshot&&!(+F.filled>0))return toast('Enter litres filled before saving.');
     if(!isNum(F.dg))return toast('Enter DG running hours');
     const c=calc();
     if(c.closing<0&&!confirm(`Closing balance is NEGATIVE (${fmtN(c.closing,1)} L).\nThis usually means a wrong reading. Save anyway?`))return;
@@ -1456,7 +1667,10 @@ function DieselPage(sid){
       data:{kwh:isNum(F.kwh)?+F.kwh:'',dg:+F.dg,piu:isNum(F.piu)?+F.piu:'',opening:+F.opening||0,filled:+F.filled||0,dgDiff:c.dgDiff,consumption:c.cons,closing:c.closing,rate:SC.rate,
         prev:P.prev?{dt:P.prev.dt,dg:P.prev.data.dg,piu:P.prev.data.piu,closing:P.prev.data.closing}:null,prevKwh:P.kwhP?{dt:P.kwhP.dt,v:P.kwhP.v}:null},
       src:{kwh:isNum(F.kwh)?F.src.kwh||'MANUAL':'',dg:F.src.dg||'MANUAL',piu:isNum(F.piu)?F.src.piu||'MANUAL':''}};
+    if(F.screenshot||dup?.stockCarry!=null)rec.stockCarry=dup?.stockCarry??(Number(dup?.data.filled)||0);
+    if(F.screenshot)rec.src.filled=F.src.filled||'MANUAL';
     await putRec(rec);
+    if(draft)driveEnergy.reviewed(draft,rec);
     modal(`<div class="okbig"><div class="c">${I.ok}</div><b>Record Saved Successfully!</b></div>
     <div class="dl"><span>Site</span><b>${esc(site.name)}</b><span>Date</span><b>${fmtDT(rec.dt)}</b><span>EB kWh</span><b>${fmtN(rec.data.kwh)} ${rec.src.kwh==='EST'?'(Est.)':''}</b><span>DG HMR</span><b>${fmtN(rec.data.dg)}</b><span>PIU HMR</span><b>${fmtN(rec.data.piu)}</b><span>Opening</span><b>${fmtN(rec.data.opening,1)} L</b><span>Filled</span><b>${fmtN(rec.data.filled,1)} L</b><span>Consumption</span><b>${fmtN(rec.data.consumption,1)} L</b><span>Closing balance</span><b>${fmtN(rec.data.closing,1)} L</b></div>
     <div class="btns"><button class="btn b-gr" onclick="location.hash='#/history'">View History</button><button class="btn b-g" onclick="location.hash='#/'">Back to Menu</button></div>`);
@@ -1652,7 +1866,7 @@ function EnergyPage(sid,driveDraft=null,savedDay=''){
   $$('[data-k]').forEach(el=>el.oninput=()=>{const k=el.dataset.k;F[k]=el.value;setSrc(F,k,'MANUAL');chk()});
   $$('[data-cam]').forEach(b=>b.onclick=()=>{const k=b.dataset.cam;openOCR(LBL[k],v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'OCR');chk()})});
   $$('[data-est]').forEach(b=>b.onclick=()=>{const k=b.dataset.est;showEstimate(sid,k,LBL[k],F.dt,v=>{F[k]=v;$('#f-'+k).value=v;setSrc(F,k,'EST');chk()})});
-  if(driveDraft)chk();
+  shareHours(sid,F,chk);
   $('#clr').onclick=()=>{if(confirm('Clear all entered values (all operators)?'))EnergyPage(sid)};
   $('#save').onclick=async()=>{
     for(const o of SOPS)for(const c of CHS){
@@ -1674,7 +1888,7 @@ function EnergyPage(sid,driveDraft=null,savedDay=''){
     }
     if(drops.length&&!confirm('Verify these channel readings before saving.\n\n'+drops.join('\n')+'\n\nContinue only if you checked the meter or confirmed a reset.'))return;
     const anyOp=SOPS.some(o=>CHS.some(c=>isNum(F.ops[o][c].kw)||isNum(F.ops[o][c].amp)));
-    if(!['kwh','kvah','dg','piu'].some(k=>isNum(F[k]))&&!anyOp)return toast('Nothing to save – enter at least one reading');
+    if(!['kwh','kvah','dg','piu'].some(k=>isNum(F[k])&&F.src[k]!=='COPIED')&&!anyOp)return toast('Nothing to save – enter at least one reading');
     if($$('.inp.bad').length&&!confirm('Some readings are lower than previous (meter reset/replaced?). Save anyway?'))return;
     const day=dayOf(F.dt);const dup=sameDayRec(sid,'energy',day);
     if(dup&&!confirm(`An energy record for ${site.name} on ${fmtD(day)} already exists.\nOK = replace it\nCancel = do not save`))return;
@@ -1870,7 +2084,7 @@ function stockMoves(sid){
     out.push({r,dt:r.dt,kind:d.kind,qty:q,amount:isNum(d.amount)?+d.amount:null,price:isNum(d.price)?+d.price:null});
   });
   const start=stockStart(sid);
-  if(autoFillOn()&&start)recsOf(sid,'diesel').forEach(r=>{const q=+r.data.filled||0;if(q>0&&dayOf(r.dt)>=start)out.push({r,dt:r.dt,kind:'filled',qty:q,auto:true,amount:null,price:null})});
+  if(autoFillOn()&&start)recsOf(sid,'diesel').forEach(r=>{const q=r.stockCarry??(+r.data.filled||0);if(q>0&&dayOf(r.dt)>=start)out.push({r,dt:r.dt,kind:'filled',qty:q,auto:true,amount:null,price:null})});
   const pr={opening:0,allocation:1,purchase:2,tin:3,filled:4,fill:4,usage:5,tout:6};
   const key=m=>m.dt+'|'+String(m.r.createdAt||0).padStart(15,'0');
   const opens=out.filter(m=>m.kind==='opening').map(key).sort();
@@ -3131,7 +3345,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.2 · Drive sync</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.3 · Diesel reports</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3312,8 +3526,10 @@ const driveEnergy=(()=>{
       if(slot&&siteById(path[1]))slot.innerHTML=siteStatus(path[1],path[2]==='saved'?path[3]:'');
     }
     if(writes.length){
-      if(!modalOpen&&(path[0]===''||(path[0]==='energy'&&!path[1])))route();
-      toast('Drive · '+writes.length+(writes.length===1?' energy record updated':' energy records updated'));
+      $('#f-dt')?.refreshHours?.();
+      if(path[0]==='dieselreport')$('#fillMonth')?.onchange?.();
+      if(!modalOpen&&(path[0]===''||(['diesel','energy'].includes(path[0])&&!path[1])))route();
+      toast('Drive · '+writes.length+(writes.length===1?' record updated':' records updated'));
     }
   }
   async function syncNow(force=false){
@@ -3496,7 +3712,7 @@ const driveEnergy=(()=>{
   const nval=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=999999999;
   const get=(r,f)=>f.op?r.data.ops?.[f.op]?.[f.ch]?.[f.key]:r.data[f.key];
   const fkey=f=>f.op?f.op+'.'+f.ch+'.'+f.key:f.key;
-  const getLabel=f=>f.op?f.op+' CH'+f.ch+' '+(f.key==='kw'?'kWh':'A'):labels[f.key];
+  const getLabel=f=>f.op?f.op+' CH'+f.ch+' '+(f.key==='kw'?'kWh':'A'):({filled:'Filled (L)',opening:'Opening (L)'})[f.key]||labels[f.key];
   function set(r,f){
     if(f.op){
       r.data.ops=r.data.ops||{};
@@ -3543,14 +3759,14 @@ const driveEnergy=(()=>{
   }
   function unpack(input){
     const site=resolveSite(input.site);
-    const item={site:String(input.site||'').slice(0,120),sid:site?.id,day:input.day,time:input.time||'',
+    const item={diesel:input.meters?.diesel===true,site:String(input.site||'').slice(0,120),sid:site?.id,day:input.day,time:input.time||'',
       version:input.version,fields:[],reasons:[],status:'review'};
     const note=x=>item.reasons.push(String(x).slice(0,180));
     if(!site){note('Use one matching site name and check any site number.');return item}
     if(input.siteLabel&&resolveSite(input.siteLabel)?.id!==site.id){note('The screenshot names a different site. Check the site folder.');return item}
     if(!validDay(item.day)||item.day>dayOf(nowLocal())){note('Check the date folder.');return item}
     if(item.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(item.time)){note('Check the time.');return item}
-    for(const warning of input.warnings||[])note(warning);
+    for(const warning of input.warnings||[])if(!item.diesel||warning!=='Diesel filling · requires version 2.3')note(warning);
     const seen=new Map();
     function add(f){
       if(!nval(f.value)){note('Invalid '+getLabel(f)+'.');return}
@@ -3558,6 +3774,11 @@ const driveEnergy=(()=>{
       if(seen.has(k)){if(seen.get(k)!==f.value)note('Different values for '+getLabel(f)+'.');return}
       if(input.pasted)f.pasted=true;
       seen.set(k,f.value);item.fields.push(f);
+    }
+    if(item.diesel){
+      for(const key of ['dg','piu','kwh','opening','filled'])if(Object.hasOwn(input.meters,key))add({key,value:input.meters[key]});
+      if(!(input.meters.filled>0))note('Check the filled litres.');
+      return item;
     }
     for(const key of Object.keys(labels)){
       if(input.meters&&Object.hasOwn(input.meters,key))add({key,value:input.meters[key]});
@@ -3587,10 +3808,10 @@ const driveEnergy=(()=>{
       user:S.user,phone:S.phone,createdAt:Date.now(),deleted:false,data,src:{}};
   }
   function plan(inputs,all,log){
-    const items=inputs.map(unpack).sort((a,b)=>a.day.localeCompare(b.day));
+    const items=inputs.map(unpack).sort((a,b)=>a.day.localeCompare(b.day)||Number(a.diesel)-Number(b.diesel));
     const writes=[],counts=new Map();
     for(const x of items){
-      x.id=(x.sid||'folder:'+x.site)+'|'+x.day;
+      x.id=(x.sid||'folder:'+x.site)+'|'+x.day+(x.diesel?'|diesel':'');
       counts.set(x.id,(counts.get(x.id)||0)+1);
     }
     for(const x of items){
@@ -3606,11 +3827,39 @@ const driveEnergy=(()=>{
       const warningCount=x.reasons.length;
       const rows=all.filter(r=>r.site===x.sid&&['diesel','energy'].includes(r.type));
       const hist=rows.filter(r=>!r.deleted).sort((a,b)=>a.dt.localeCompare(b.dt));
-      const same=rows.filter(r=>r.type==='energy'&&dayOf(r.dt)===x.day);
+      const same=rows.filter(r=>r.type===(x.diesel?'diesel':'energy')&&dayOf(r.dt)===x.day);
       const saved=same.filter(r=>!r.deleted);
       if(saved.length>1||(!saved.length&&same.length)){x.reasons.push('Check the duplicate or deleted record in History.');continue}
       const original=saved[0];
       if(original&&log.seen[x.id]===x.version){x.status='unchanged';x.reasons=[];continue}
+      if(x.diesel){
+        if(original){
+          if(x.fields.some(f=>!isNum(get(original,f))||+get(original,f)!==f.value))
+            x.reasons.push('A different filling is saved on this date. Review it before replacing.');
+          else x.status='unchanged';
+          continue;
+        }
+        const cfg=siteCfg(x.sid),dt=x.day+'T'+(x.time||'00:00');
+        const prev=hist.filter(r=>r.type==='diesel'&&r.dt<dt).pop();
+        const eb=hist.filter(r=>r.dt<dt&&isNum(r.data.kwh)).pop();
+        const data={opening:prev?.data.closing??cfg.opening,kwh:'',dg:'',piu:'',rate:cfg.rate,prev:prev?{dt:prev.dt,dg:prev.data.dg,piu:prev.data.piu,closing:prev.data.closing}:null,prevKwh:eb?{dt:eb.dt,v:+eb.data.kwh}:null};
+        const row={id:uid(),type:'diesel',site:x.sid,siteName:siteName(x.sid),dt,user:S.user,phone:S.phone,createdAt:Date.now(),updatedAt:Date.now(),deleted:false,data,src:{},stockCarry:0,drive:{version:x.version,folderDateOnly:!x.time}};
+        for(const f of x.fields)set(row,f);
+        for(const k of ['dg','piu','kwh']){
+          const prior=latestHours(hist,dt,k);
+          if(k!=='kwh'&&!isNum(data[k])&&prior){data[k]=+prior.data[k];row.src[k]='COPIED'}
+          if(isNum(data[k])&&((prior&&+prior.data[k]>+data[k])||hist.some(r=>r.dt>dt&&isNum(r.data[k])&&r.src?.[k]!=='COPIED'&&+r.data[k]<+data[k])))
+            x.reasons.push('Check '+labels[k]+' against saved readings.');
+        }
+        if(!isNum(data.dg)||!(data.filled>0)){x.reasons.push('Check litres and DG hours.');continue}
+        data.dgDiff=prev?r2(data.dg- +prev.data.dg):0;
+        data.consumption=r2(Math.max(0,data.dgDiff)*cfg.rate);
+        data.closing=r2(+data.opening+data.filled-data.consumption);
+        if(!Number.isFinite(data.closing)||data.dgDiff<0||data.closing<0||(cfg.tank&&data.closing>cfg.tank))x.reasons.push('Check the tank balance.');
+        if(hist.some(r=>r.type==='diesel'&&r.dt>dt))x.reasons.push('Review this older filling before inserting it.');
+        if(x.reasons.length)continue;
+        writes.push(row);all.push(row);x.status='added';log.seen[x.id]=x.version;continue;
+      }
       const rec=original?JSON.parse(JSON.stringify(original)):makeRecord(siteById(x.sid),x.day,x.time,hist);
       rec.src=rec.src||{};
       let added=0;
@@ -3618,12 +3867,12 @@ const driveEnergy=(()=>{
       for(const f of x.fields){
         if(meterOnly&&f.op){x.held.push(fkey(f));continue}
         const old=get(rec,f),lbl=getLabel(f);
-        if(isNum(old)){
+        if(isNum(old)&&rec.src[fkey(f)]!=='COPIED'){
           if(+old!==f.value)x.reasons.push(lbl+' is '+old+' on this phone and '+f.value+' in the import.');
           continue;
         }
         if(f.key!=='amp'){
-          const measured=hist.filter(r=>(!f.op||r.type==='energy')&&isNum(get(r,f)));
+          const measured=hist.filter(r=>(!f.op||r.type==='energy')&&r.src?.[fkey(f)]!=='COPIED'&&isNum(get(r,f)));
           const prev=measured.filter(r=>dayOf(r.dt)<x.day).pop();
           const next=measured.find(r=>dayOf(r.dt)>x.day);
           if(prev&&f.value<+get(prev,f)){
@@ -3678,7 +3927,7 @@ const driveEnergy=(()=>{
       tx.oncomplete=()=>{
         // Only refresh the imported site and day, preserving other work in progress.
         const touched=pairedKey?new Set(result.items.filter(x=>x.sid).map(x=>x.id)):null;
-        const refresh=touched?all.filter(r=>r.type==='energy'&&touched.has(r.site+'|'+dayOf(r.dt))):result.writes;
+        const refresh=touched?all.filter(r=>['diesel','energy'].includes(r.type)&&touched.has(r.site+'|'+dayOf(r.dt)+(r.type==='diesel'?'|diesel':''))):result.writes;
         for(const r of refresh){
           const idx=RECS.findIndex(a=>a.id===r.id);
           if(idx===-1)RECS.push(r);else if(r.updatedAt>=(RECS[idx].updatedAt||0))RECS[idx]=r;
@@ -3742,7 +3991,7 @@ const driveEnergy=(()=>{
       (preview?'<button type="button" class="btn b-g" id="drApply">'+applyLabel+'</button><button type="button" id="drCancel" class="btn b-gr">Cancel</button>':'')+'</div>'+
       '<div class="dr-split"><h3>'+(preview?'Readings to check':'Recent readings')+'</h3><a href="#/history">History</a></div>'+
       (log.rows.map((x,i)=>{
-        const needs=x.status==='review',site=x.sid?siteName(x.sid):x.site;
+        const needs=x.status==='review',site=(x.diesel?'Diesel · ':'')+(x.sid?siteName(x.sid):x.site);
         const reviewable=needs&&x.sid&&x.fields.length&&validDay(x.day)&&siteById(x.sid);
         return '<div class="card dr-entry"><div class="dr-split"><b>'+esc(site)+'</b><small class="'+(needs?'dr-attn':'')+'">'+actions[x.status]+'</small></div>'+
           '<div class="hint">'+esc(fmtD(x.day))+(x.time?' · '+esc(x.time):' · Folder date only')+'</div>'+
@@ -3751,12 +4000,12 @@ const driveEnergy=(()=>{
             const held=x.held?.includes(fkey(f));
             return '<span class="'+(held?'held':'')+'">'+esc(getLabel(f))+'</span><b class="'+(held?'held':'')+'">'+fmtN(f.value)+(held?' · review':'')+'</b>';
           }).join('')+'</div>':'')+
-          (!preview&&x.sid&&siteById(x.sid)&&sameDayRec(x.sid,'energy',x.day)?'<a class="btn b-gr" href="#/energy/'+esc(encodeURIComponent(x.sid))+'/saved/'+esc(x.day)+'">View saved reading</a>':'')+
+          (!preview&&!x.diesel&&x.sid&&siteById(x.sid)&&sameDayRec(x.sid,'energy',x.day)?'<a class="btn b-gr" href="#/energy/'+esc(encodeURIComponent(x.sid))+'/saved/'+esc(x.day)+'">View saved reading</a>':'')+
           (needs?'<div class="note">'+x.reasons.map(esc).join('<br>')+'</div>':'')+
-          (reviewable?'<button class="btn b-gr" data-dr-open="'+i+'">Review in Energy Reading</button>':'')+'</div>';
+          (reviewable?'<button class="btn b-gr" data-dr-open="'+i+'">Review in '+(x.diesel?'Diesel Filling':'Energy Reading')+'</button>':'')+'</div>';
       }).join('')||'<p>Upload screenshots inside a site and date folder to see readings here.</p>');
     $$('[data-dr-open]').forEach(b=>b.onclick=()=>{
-      review=log.rows[+b.dataset.drOpen];location.hash='#/energy/'+review.sid+'/drive';
+      review=log.rows[+b.dataset.drOpen];location.hash=(review.diesel?'#/diesel/':'#/energy/')+review.sid+'/drive';
     });
   }
   function draftFor(sid){
@@ -3797,7 +4046,7 @@ const driveEnergy=(()=>{
     const example=(site||activeSites()[0])?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
     const sample='<div class="card dr-path"><h3>Where to upload</h3>'+
       '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
-      '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Keep PNG or JPG screenshots in screen order.</p>'+
+      '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Put energy images directly in the date folder. For one diesel filling on that date, create a Diesel folder inside it and upload the PNG or JPG screenshots there. Include the filled litres and meter readings.</p>'+
       '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
     const form=syncPanel(sid)+'<details class="card dr-manual"><summary>Manual import · Paste readings</summary><div class="dr-intro">'+
       (site?'<b class="dr-current">'+esc(site.name)+'</b>':'')+

@@ -2,7 +2,7 @@
 'use strict';
 const scope = self.registration.scope;
 const prefix = 'field-record-local:' + scope + ':';
-const version = prefix + 'v26.0';
+const version = prefix + 'v27.0';
 const entry = new URL('index.html', scope).href;
 const assets = ['manifest.json', 'icon-192.png', 'icon-512.png', 'icon-1024.png', 'apple-touch-icon.png', 'price.json']
   .map(path => new URL(path, scope).href);
