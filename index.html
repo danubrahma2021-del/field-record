@@ -418,8 +418,10 @@ function frRead_(f,parent){
 function fillingFields(pages){
   const values={},conflicts=new Set();
   const labels={
-    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
-    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+balance)?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
+    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:[l1i]trs?|quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
+    bill:/\bdiesel\s+bi[l1i]{2}\s+(?:number|no\.?)/ig,
+    bb:/\bbb\s*rh\b/ig,
+    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+(?:balance|stock(?:\s*\(\s*before\s+filling\s*\))?))?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
     kwh:/\b(?:as\s*per\s*eb\s*meter\s*\)|eb\s*(?:meter\s*)?kwh(?:\s*reading)?)/ig,
     dg:/\b(?:as\s*per\s*hmr\s*\)|d[g6]\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig,
     piu:/\b(?:hours\s*reading\s*\(\s*as\s*per\s*p[i1l]u[^)]{0,28}\)|p[i1l]u\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig
@@ -1539,8 +1541,10 @@ function showEstimate(sid,key,label,dt,cb){
 function fillingFields(pages){
   const values={},conflicts=new Set();
   const labels={
-    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
-    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+balance)?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
+    filled:/\b(?:(?:diesel|fuel|h[s5]d)\s*(?:re[- ]?)?(?:filled|filling\s+(?:qty|quantity|volume|litres?|liters?)|fill\s+qty|quantity\s+filled|qty\s+filled|added)|(?:quantity|qty)\s+of\s+(?:diesel|fuel|hsd)\s+filled|filled\s*(?:[l1i]trs?|quantity|qty|litres?|liters?|\(l\)))(?:\s*(?:qty|quantity|volume))?/ig,
+    bill:/\bdiesel\s+bi[l1i]{2}\s+(?:number|no\.?)/ig,
+    bb:/\bbb\s*rh\b/ig,
+    opening:/\b(?:opening\s+(?:diesel|fuel|hsd)(?:\s+(?:balance|stock(?:\s*\(\s*before\s+filling\s*\))?))?|(?:diesel|fuel|hsd)\s+opening\s+balance|opening\s+balance)/ig,
     kwh:/\b(?:as\s*per\s*eb\s*meter\s*\)|eb\s*(?:meter\s*)?kwh(?:\s*reading)?)/ig,
     dg:/\b(?:as\s*per\s*hmr\s*\)|d[g6]\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig,
     piu:/\b(?:hours\s*reading\s*\(\s*as\s*per\s*p[i1l]u[^)]{0,28}\)|p[i1l]u\s*(?:running\s*(?:hours|hrs)(?:\s*reading)?(?:\s*\(hmr\))?|hmr)(?:\s*reading)?)/ig
@@ -1602,7 +1606,7 @@ function DieselPage(sid,draft=null){
     const prevDg=P.prev&&isNum(P.prev.data.dg)?+P.prev.data.dg:null;
     const dgDiff=isNum(F.dg)&&prevDg!=null?r2(+F.dg-prevDg):0;
     const cons=r2(Math.max(0,dgDiff)*SC.rate);
-    const closing=r2((+F.opening||0)+(+F.filled||0)-cons);
+    const closing=r2((+F.opening||0)+(+F.filled||0)-($('#beforeFill').checked?0:cons));
     return {prevDg,dgDiff,cons,closing};
   }
   function upd(){
@@ -1614,7 +1618,7 @@ function DieselPage(sid,draft=null){
     $('#calc').innerHTML=`<div class="l"><span>Opening balance</span><b>${fmtN(F.opening||0,1)} L</b></div>
     <div class="l"><span>Diesel filled</span><b>${fmtN(F.filled||0,1)} L</b></div>
     <div class="l"><span>DG hours difference</span><b>${fmtN(c.dgDiff)} Hrs</b></div>
-    <div class="l"><span>Diesel consumption (${SC.rate} L/Hr)</span><b>${fmtN(c.cons,1)} L</b></div>
+    <div class="l"><span>Estimated consumption${$('#beforeFill').checked?' (already reflected in opening)':' ('+SC.rate+' L/Hr)'}</span><b>${fmtN(c.cons,1)} L</b></div>
     <div class="l tot"><span>Closing Diesel Balance</span><b>${fmtN(c.closing,1)} L</b></div>`;
     const over=SC.tank&&c.closing>SC.tank?`<div class="note">Closing balance (${fmtN(c.closing,1)} L) is more than this site's tank capacity (${SC.tank} L). Check diesel filled.</div>`:'';
     $('#negw').innerHTML=over+(c.closing<0?`<div class="warn">${I.alert}<span>Closing balance is negative (${fmtN(c.closing,1)} L). Check DG hours, opening balance or diesel filled before saving.</span></div>`:'');
@@ -1631,16 +1635,20 @@ function DieselPage(sid,draft=null){
     ${rField('piu','PIU Running Hours (HMR)','','',{est:false})}
     <div class="g2"><div class="field"><div class="lbl">Opening Diesel (L)</div><input class="inp" id="f-opening" data-k="opening" type="number" inputmode="decimal" step="any" value="${F.opening}"></div>
     <div class="field"><div class="lbl">Diesel Filled (L)</div><input class="inp" id="f-filled" data-k="filled" type="number" inputmode="decimal" step="any" placeholder="0"></div></div>
-    <div class="calc" id="h-open" style="margin:-6px 0 12px;padding:8px 12px"></div>
+    <div class="g2"><label class="field">Diesel Bill Number<input class="inp" type="text" inputmode="numeric" id="f-bill" data-k="bill"></label>
+    <label class="field">BB RH<input class="inp" type="number" inputmode="decimal" min="0" id="f-bb" data-k="bb"></label></div>
+    <label class="hint"><input type="checkbox" id="beforeFill"> Opening litres measured just before filling</label>
+    <div class="calc" id="h-open"  style="margin:-6px 0 12px;padding:8px 12px"></div>
     <div id="calc" class="calc"></div><div id="negw"></div>
     <div class="btns"><button class="btn b-g" id="save">${I.save}Save Record</button><button class="btn b-gr" id="clr">${I.clear}Clear</button></div>
   </div>`,'home');
   const openHint=()=>{const p=P.prev,c=p&&isNum(p.data.closing)?+p.data.closing:null;$('#h-open').innerHTML=`<div class="l"><span>Previous closing balance${p?' ('+fmtD(p.dt)+')':''}</span><b style="color:${c==null?'var(--m)':c<0?'var(--r)':c>0?'var(--g1)':'var(--m)'}">${c==null?'— first record':(c>0?'+':c<0?'−':'')+fmtN(Math.abs(c),1)+' L'}</b></div><div class="hint" style="margin:2px 0 0">Opening = previous closing (or ${SC.opening} L for the first record). 0 and minus are allowed — edit if a dip shows otherwise.</div>`};
   hints();upd();openHint();
+  $('#beforeFill').onchange=upd;
   function applyFill(r){
     F.screenshot=true;
-    if(r.opening!=null)$('#f-opening').dataset.touched=1;
-    const m=fillShot(F,[['kwh','EB kWh'],['dg','DG HMR'],['piu','PIU HMR'],['filled','litres filled'],['opening','opening litres']],r);
+    if(r.opening!=null){$('#f-opening').dataset.touched=1;$('#beforeFill').checked=true}
+    const m=fillShot(F,[['kwh','EB kWh'],['dg','DG HMR'],['piu','PIU HMR'],['filled','litres filled'],['opening','opening litres'],['bill','bill number'],['bb','BB RH']],r);
     upd();return m+(r.fuel!=null?' Tank balance is separate from litres filled.':'');
   }
   bindShots(applyFill);
@@ -1664,7 +1672,7 @@ function DieselPage(sid,draft=null){
     const day=dayOf(F.dt);const dup=sameDayRec(sid,'diesel',day);
     if(dup&&!confirm(`A diesel record for ${site.name} on ${fmtD(day)} already exists.\nOK = replace it with this one\nCancel = do not save`))return;
     const rec={id:dup?dup.id:uid(),type:'diesel',site:sid,siteName:site.name,dt:F.dt,user:S.user,phone:S.phone,createdAt:dup?dup.createdAt:Date.now(),deleted:false,
-      data:{kwh:isNum(F.kwh)?+F.kwh:'',dg:+F.dg,piu:isNum(F.piu)?+F.piu:'',opening:+F.opening||0,filled:+F.filled||0,dgDiff:c.dgDiff,consumption:c.cons,closing:c.closing,rate:SC.rate,
+      data:{kwh:isNum(F.kwh)?+F.kwh:'',dg:+F.dg,piu:isNum(F.piu)?+F.piu:'',bill:F.bill??'',bb:F.bb??'',beforeFill:$('#beforeFill').checked,opening:+F.opening||0,filled:+F.filled||0,dgDiff:c.dgDiff,consumption:c.cons,closing:c.closing,rate:SC.rate,
         prev:P.prev?{dt:P.prev.dt,dg:P.prev.data.dg,piu:P.prev.data.piu,closing:P.prev.data.closing}:null,prevKwh:P.kwhP?{dt:P.kwhP.dt,v:P.kwhP.v}:null},
       src:{kwh:isNum(F.kwh)?F.src.kwh||'MANUAL':'',dg:F.src.dg||'MANUAL',piu:isNum(F.piu)?F.src.piu||'MANUAL':''}};
     if(F.screenshot||dup?.stockCarry!=null)rec.stockCarry=dup?.stockCarry??(Number(dup?.data.filled)||0);
@@ -2852,7 +2860,7 @@ function recDetail(id){
   if(r.type==='travel')return r.data.kind==='manual'?addKm(id):dayTrips(r.data.day);
   const s=k=>{const v=(r.src||{})[k];return v&&v!=='MANUAL'?` <span class="badge bd-${v}">${v==='EST'?'EST':v}</span>`:''};
   let body='';
-  if(r.type==='diesel'){const d=r.data;body=`<span>EB kWh</span><b>${fmtN(d.kwh)}${s('kwh')}</b><span>DG HMR</span><b>${fmtN(d.dg)}${s('dg')}</b><span>PIU HMR</span><b>${fmtN(d.piu)}${s('piu')}</b><span>Prev DG / date</span><b>${d.prev?fmtN(d.prev.dg)+' · '+fmtD(d.prev.dt):'—'}</b><span>Opening</span><b>${fmtN(d.opening,1)} L</b><span>Filled</span><b>${fmtN(d.filled,1)} L</b><span>DG hrs diff</span><b>${fmtN(d.dgDiff)}</b><span>Consumption</span><b>${fmtN(d.consumption,1)} L</b><span>Closing</span><b>${fmtN(d.closing,1)} L</b>`}
+  if(r.type==='diesel'){const d=r.data;body=`<span>EB kWh</span><b>${fmtN(d.kwh)}${s('kwh')}</b><span>DG HMR</span><b>${fmtN(d.dg)}${s('dg')}</b><span>PIU HMR</span><b>${fmtN(d.piu)}${s('piu')}</b><span>Prev DG / date</span><b>${d.prev?fmtN(d.prev.dg)+' · '+fmtD(d.prev.dt):'—'}</b><span>Opening</span><b>${fmtN(d.opening,1)} L</b><span>Filled</span><b>${fmtN(d.filled,1)} L</b><span>Diesel Bill Number</span><b>${esc(String(d.bill??'—'))}</b><span>BB RH</span><b>${esc(String(d.bb??'—'))}</b><span>DG hrs diff</span><b>${fmtN(d.dgDiff)}</b><span>Consumption</span><b>${fmtN(d.consumption,1)} L</b><span>Closing</span><b>${fmtN(d.closing,1)} L</b>`}
   else if(r.type==='energy'){const d=r.data;body=`<span>EB kWh</span><b>${fmtN(d.kwh)}${s('kwh')}</b><span>EB kVAh</span><b>${fmtN(d.kvah)}${s('kvah')}</b><span>DG HMR</span><b>${fmtN(d.dg)}${s('dg')}</b><span>PIU HMR</span><b>${fmtN(d.piu)}${s('piu')}</b>`+Object.keys(d.ops||{}).map(o=>{const c=d.ops?.[o];if(!c||!CHS.some(x=>isNum(c[x]?.kw)||isNum(c[x]?.amp)))return '';return `<span style="grid-column:1/3;font-weight:800;color:var(--t);margin-top:6px">${o}</span>`+CHS.map(x=>`<span>CH${x} kW / Amp</span><b>${fmtN(c[x]?.kw)}${s(`${o}.${x}.kw`)} / ${fmtN(c[x]?.amp)}${s(`${o}.${x}.amp`)}</b>`).join('')}).join('')}
   else body=`<span style="grid-column:1/3"></span></div><textarea class="msg" style="min-height:260px" readonly>${esc(r.data.message)}</textarea><div>`;
   modal(`<h3>${esc(siteName(r.site))} · ${r.type}</h3><div class="dl"><span>Date</span><b>${fmtDT(r.dt)}</b><span>Entered by</span><b>${esc(r.user||'—')}</b>${body}</div>
@@ -3345,7 +3353,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.3 · Diesel reports</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.4 · Diesel reports</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -3712,7 +3720,7 @@ const driveEnergy=(()=>{
   const nval=n=>typeof n==='number'&&Number.isFinite(n)&&n>=0&&n<=999999999;
   const get=(r,f)=>f.op?r.data.ops?.[f.op]?.[f.ch]?.[f.key]:r.data[f.key];
   const fkey=f=>f.op?f.op+'.'+f.ch+'.'+f.key:f.key;
-  const getLabel=f=>f.op?f.op+' CH'+f.ch+' '+(f.key==='kw'?'kWh':'A'):({filled:'Filled (L)',opening:'Opening (L)'})[f.key]||labels[f.key];
+  const getLabel=f=>f.op?f.op+' CH'+f.ch+' '+(f.key==='kw'?'kWh':'A'):({filled:'Filled (L)',opening:'Opening (L)',bill:'Bill number',bb:'BB RH'})[f.key]||labels[f.key];
   function set(r,f){
     if(f.op){
       r.data.ops=r.data.ops||{};
@@ -3776,7 +3784,7 @@ const driveEnergy=(()=>{
       seen.set(k,f.value);item.fields.push(f);
     }
     if(item.diesel){
-      for(const key of ['dg','piu','kwh','opening','filled'])if(Object.hasOwn(input.meters,key))add({key,value:input.meters[key]});
+      for(const key of ['dg','piu','kwh','opening','filled','bb','bill'])if(Object.hasOwn(input.meters,key))add({key,value:input.meters[key]});
       if(!(input.meters.filled>0))note('Check the filled litres.');
       return item;
     }
@@ -3854,7 +3862,8 @@ const driveEnergy=(()=>{
         if(!isNum(data.dg)||!(data.filled>0)){x.reasons.push('Check litres and DG hours.');continue}
         data.dgDiff=prev?r2(data.dg- +prev.data.dg):0;
         data.consumption=r2(Math.max(0,data.dgDiff)*cfg.rate);
-        data.closing=r2(+data.opening+data.filled-data.consumption);
+        data.beforeFill=x.fields.some(f=>f.key==='opening');
+        data.closing=r2(+data.opening+data.filled-(data.beforeFill?0:data.consumption));
         if(!Number.isFinite(data.closing)||data.dgDiff<0||data.closing<0||(cfg.tank&&data.closing>cfg.tank))x.reasons.push('Check the tank balance.');
         if(hist.some(r=>r.type==='diesel'&&r.dt>dt))x.reasons.push('Review this older filling before inserting it.');
         if(x.reasons.length)continue;
