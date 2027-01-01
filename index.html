@@ -512,6 +512,91 @@ function frParse_(g,pages){
 }
 
 // Google invokes this even when the phone is off. Resume long scans on the next trigger.
+const DF_NAME='Diesel Filling', DF_JSON='Diesel Filling.json';
+function dieselBook_(p,init=false){
+  let root=p.getProperty('dieselRoot'),id=p.getProperty('dieselBook');
+  if(init&&!root){
+    const dirs=DriveApp.getRootFolder().getFoldersByName(DF_NAME);
+    if(!dirs.hasNext())return null;
+    root=dirs.next().getId();
+    if(dirs.hasNext())throw Error('Duplicate diesel folders');
+    frPrivate_(root,FR_FOLDER,DF_NAME);
+    p.setProperty('dieselRoot',root);
+  }
+  if(!root)return null;
+  frPrivate_(root,FR_FOLDER,DF_NAME);
+  if(init&&!id){
+    const dir=DriveApp.getFolderById(root);
+    if(dir.getFilesByName(DF_JSON).hasNext())throw Error('Existing diesel book');
+    id=dir.createFile(DF_JSON,JSON.stringify({format:FR_FORMAT,kind:'diesel',readings:[],archive:[],updatedAt:Date.now()}),'application/json').getId();
+    p.setProperty('dieselBook',id);
+  }
+  if(!id)return null;
+  const info=frPrivate_(id,'application/json',DF_JSON);
+  if(info.parents[0]!==root)throw Error('Check diesel file location');
+  const file=DriveApp.getFileById(id),data=JSON.parse(file.getBlob().getDataAsString());
+  if(data.kind!=='diesel'||data.format!==FR_FORMAT||!Array.isArray(data.readings)||!Array.isArray(data.archive))throw Error('Check diesel JSON');
+  return {root,data,file};
+}
+function scanDiesel_(props,started){
+  const book=dieselBook_(props,true);if(!book)return;
+  const {root,file,data}=book,before=JSON.stringify(data),notes=[],seen=new Map();
+  const safe=f=>f.ownedByMe===true&&f.shared===false&&!f.trashed;
+  const dirs=frChildren_([root],true).filter(safe),images=frChildren_(dirs.map(s=>s.id),false);
+  const cache=CacheService.getScriptCache();
+  let pending=0,budget=18;
+  for(const r of data.readings)r.present=false;
+  for(const site of dirs){
+    const files=images.filter(f=>f.parents[0]===site.id&&safe(f)&&['image/jpeg','image/png'].includes(f.mimeType)&&+f.size>0&&+f.size<=10485760).sort((a,b)=>a.createdTime.localeCompare(b.createdTime));
+    if(!files.length)continue;
+    const name=site.name.trim();
+    if(dirs.filter(d=>d.name.trim().toLowerCase()===name.toLowerCase()).length!==1){notes.push(name+' · Duplicate diesel folders');continue}
+    const batches=new Map();let anchor=0;
+    for(const f of files){
+      const day=frDate_((f.name.match(/20\d\d-\d\d-\d\d|\d\d-\d\d-20\d\d/)||[])[0]);
+      const t=Date.parse(f.createdTime);
+      if(!day&&t-anchor>300000)anchor=t;
+      const key=day||String(anchor);
+      if(!batches.has(key))batches.set(key,new Map());
+      batches.get(key).set(f.md5Checksum||f.id+f.modifiedTime,f);
+    }
+    for(const batch of batches.values()){
+      const version=frHash_(JSON.stringify(['df1',name,...[...batch.keys()].sort()]));
+      let item=data.readings.find(r=>r.version===version);
+      if(!item){
+        const pages=[];
+        for(const [key,f] of batch){
+          const ck='df-'+frHash_(site.id+key);
+          let text=cache.get(ck);
+          if(text===null){
+            if(budget--<=0||Date.now()-started>210000)break;
+            text=frRead_(f,site.id);
+            if(text&&text.length<18000)cache.put(ck,text,21600);
+          }
+          if(!text)break;
+          pages.push(text);
+        }
+        if(pages.length!==batch.size){pending++;continue}
+        const dates=new Set();
+        for(const page of pages)for(const m of page.matchAll(/\b(\d{1,2}[./-]\d{1,2}[./-]20\d\d|20\d\d[./-]\d{1,2}[./-]\d{1,2})\b/g)){
+          const day=frDate_(m[1]);if(day)dates.add(day);
+        }
+        if(dates.size!==1){notes.push(name+' · Include the Reading Date/Time screenshot for one filling.');continue}
+        item=frParse_({site:name,day:[...dates][0],diesel:true,version,files:[...batch.values()]},pages);
+        if(!item.time||item.meters.dg==null||item.meters.opening==null)item.warnings.push('Check diesel date, DG hours and opening litres.');
+        data.readings.push(item);
+      }
+      item.present=true;seen.set(item.version,true);
+    }
+  }
+  data.status={notes:notes.slice(0,25),pending};
+  if(before!==JSON.stringify(data)){
+    frPrivate_(root,FR_FOLDER,DF_NAME);frPrivate_(file.getId(),'application/json',DF_JSON);
+    data.updatedAt=Date.now();file.setContent(JSON.stringify(data,null,2));
+  }
+  console.log('Diesel scan · '+dirs.length+' sites · '+seen.size+' batches · '+pending+' pending');
+}
+
 function scanFieldRecord(){
   const lock=LockService.getScriptLock();
   if(!lock.tryLock(1000))return;
@@ -566,6 +651,8 @@ function scanFieldRecord(){
       frPrivate_(file.getId(),'application/json',FR_FILE);
       file.setContent(JSON.stringify(data,null,2));
     }
+    try{scanDiesel_(props,started);props.deleteProperty('dieselError')}
+    catch(e){props.setProperty('dieselError','1');console.log('Diesel scan failed: '+String(e.message).slice(0,120))}
     report.total=data.readings.filter(r=>r.present).length;
     props.setProperty('report',JSON.stringify(report));
   }catch(err){
@@ -792,6 +879,17 @@ function doPost(e){
     if(!report.at)return fail('busy');
     frPrivate_(p.getProperty('root'),FR_FOLDER,FR_ROOT);
     const {data}=frBook_(p);
+    try{
+      if(p.getProperty('dieselError'))throw Error();
+      const diesel=dieselBook_(p);
+      if(diesel){
+        const d=diesel.data;
+        data.readings=data.readings.concat(d.readings.filter(r=>r.meters?.diesel===true));
+        data.updatedAt=Math.max(data.updatedAt||0,d.updatedAt||0);
+        report.pending=(report.pending||0)+(d.status?.pending||0);
+        data.status={notes:[...(data.status?.notes||[]),...(d.status?.notes||[])]};
+      }
+    }catch(e){data.status={notes:['Check the private Diesel Filling folder and JSON file.',...(data.status?.notes||[])]}}
     const readings=data.readings.filter(r=>r.present===true).map(r=>({
       site:r.site,siteLabel:r.siteLabel||'',day:r.day,time:r.time||'',
       meters:r.meters,channels:r.channels,warnings:r.warnings,version:r.version,present:true
@@ -1627,7 +1725,7 @@ function DieselPage(sid,draft=null){
     <div style="text-align:right;margin:-4px 0 6px"><a href="javascript:editSite('${sid}',true)" style="font-size:12.5px;color:var(--g1);font-weight:700">⚙ Site settings (${SC.rate} L/Hr${SC.tank?' · tank '+SC.tank+' L':''})</a></div>
     <div class="info" id="pinfo"></div>
     ${shotBox()}
-    <div class="hint">Choose one filling. Include Diesel Filled (L), DG HMR and PIU HMR. For Drive, put the images in Field Record / site / DD-MM-YYYY / Diesel.</div>
+    <div class="hint">Choose one filling. Include Diesel Filled (L), DG HMR and PIU HMR. In My Drive → Diesel Filling → site, upload all screenshots together, including Reading Date/Time. Keep original filenames.</div>
     ${driveEnergy.link()}
     <div class="field"><div class="lbl">Date &amp; Time</div><input class="inp sm" type="datetime-local" id="f-dt" value="${F.dt}"></div>
     ${rField('kwh','EB kWh Reading','', '')}
@@ -3353,7 +3451,7 @@ function Settings(){
     <div class="card"><h3>Data</h3>
       <div class="btns"><button class="btn b-gr" onclick="exportExcel()">${I.xls}Excel (all)</button><button class="btn b-gr" id="s-sample">Load sample data</button></div></div>
     <div class="card"><h3>About</h3>
-      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.4 · Diesel reports</b><span>Developer</span><b>Manu Brahma</b></div>
+      <div class="dl" style="margin:0"><span>App</span><b>Field Record</b><span>Version</span><b>2.5 · Separate diesel sync</b><span>Developer</span><b>Manu Brahma</b></div>
       <div class="note mt" style="margin-bottom:0"><b>Disclaimer:</b> Diesel consumption, requirement and estimated readings are calculated values. Always verify against actual meter and tank readings before submitting a diesel request. Values marked ESTIMATE / (Est.) are not actual meter readings.</div></div>
     ${footer(true)}
   </div>`,'settings');
@@ -4055,7 +4153,7 @@ const driveEnergy=(()=>{
     const example=(site||activeSites()[0])?.name.replace(/\s*\(\d{4,12}\)\s*$/,'')||'Palliyadi';
     const sample='<div class="card dr-path"><h3>Where to upload</h3>'+
       '<div><b>My Drive</b> &nbsp;›&nbsp; Field Record</div><div>↳ &nbsp;'+esc(example)+'</div><div>↳ &nbsp;29-12-2026</div><div>↳ &nbsp;01.png, 02.png, 03.png …</div>'+
-      '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Put energy images directly in the date folder. For one diesel filling on that date, create a Diesel folder inside it and upload the PNG or JPG screenshots there. Include the filled litres and meter readings.</p>'+
+      '<p>Use the site name from Energy Reading. The number in brackets is optional. Use DD-MM-YYYY or YYYY-MM-DD for each date. Put energy images directly in the date folder. For diesel, use My Drive → Diesel Filling → site. Upload one complete set together with the date and time, meter readings, opening litres and filled litres. No date folder needed.</p>'+
       '<details><summary>Your site folder names</summary><ul>'+activeSites().map(s=>'<li>'+esc(s.name)+'</li>').join('')+'</ul></details></div>';
     const form=syncPanel(sid)+'<details class="card dr-manual"><summary>Manual import · Paste readings</summary><div class="dr-intro">'+
       (site?'<b class="dr-current">'+esc(site.name)+'</b>':'')+
